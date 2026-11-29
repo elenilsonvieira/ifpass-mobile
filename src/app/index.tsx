@@ -11,6 +11,7 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View, Text } from 'react-native';
 import StudentCard from '../components/StudentCard';
+import HceMatriculaCard from '../components/HceMatriculaCard';
 import NfcStatusCard from '../components/NfcStatusCard';
 import { Estudante } from '../types/Estudante';
 import { buscarDadosEstudante } from '../service/VisualizarDadosEstudante';
@@ -46,6 +47,7 @@ export default function HomeScreen() {
         <>
           <StudentCard {...estudante} />
           <NfcStatusCard />
+          <HceMatriculaCard matricula={estudante.matricula} />
         </>
       ) : (
         <Text style={styles.erroText}>Não foi possível carregar os dados.</Text>

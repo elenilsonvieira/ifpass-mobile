@@ -8,7 +8,7 @@
     "scheme": "ifpassmobile",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/icon.png"
     },
     "android": {
       "adaptiveIcon": {
@@ -37,7 +37,8 @@
           "imageWidth": 76
         }
       ],
-      "react-native-nfc-manager"
+      "react-native-nfc-manager",
+      "./plugins/withReactNativeHce"
     ],
     "experiments": {
       "typedRoutes": true,
