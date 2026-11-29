@@ -38,7 +38,8 @@
         }
       ],
       "react-native-nfc-manager",
-      "./plugins/withReactNativeHce"
+      "./plugins/withReactNativeHce",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

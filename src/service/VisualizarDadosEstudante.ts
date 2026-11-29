@@ -1,16 +1,7 @@
-import { Estudante } from "../types/Estudante";
+import { Estudante } from '../types/Estudante';
+import { api } from './AuthService';
 
 export async function buscarDadosEstudante(): Promise<Estudante> {
-
-    return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({
-        nome: 'GL',
-        fotoUrl: "imagem.png",
-        curso: 'Sistema para Internet',
-        matricula: '005386875',
-        situacaoAtiva: true,
-      });
-    }, 800);
-  });
+  const { data } = await api.get<Estudante | { estudante: Estudante }>('/estudantes/me');
+  return 'estudante' in data ? data.estudante : data;
 }
