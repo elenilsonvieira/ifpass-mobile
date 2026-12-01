@@ -37,9 +37,14 @@
           "imageWidth": 76
         }
       ],
+<<<<<<< HEAD
       "react-native-nfc-manager",
       "./plugins/withReactNativeHce",
       "expo-secure-store"
+=======
+      "expo-audio",
+      "react-native-nfc-manager"
+>>>>>>> upstream/main
     ],
     "experiments": {
       "typedRoutes": true,
