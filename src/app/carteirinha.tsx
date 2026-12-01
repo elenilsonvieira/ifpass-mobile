@@ -3,6 +3,8 @@ import type { AudioPlayer } from 'expo-audio';
 import * as Crypto from 'expo-crypto';
 import {
   ActivityIndicator,
+  Alert,
+  Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -14,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Magnetometer } from 'expo-sensors';
+import * as LocalAuthentication from 'expo-local-authentication';
 import QRCode from 'react-native-qrcode-svg';
 
 import StudentCard from '../components/StudentCard';
@@ -24,6 +27,7 @@ import { NfcSyncBus, type MensagemNFC } from '../service/nfcSync';
 
 type StatusAcesso =
   | 'ocioso'
+  | 'autenticando'
   | 'aguardando_aproximacao'
   | 'enviando_para_catraca'
   | 'liberado'
@@ -302,8 +306,80 @@ export default function CarteirinhaScreen() {
     };
   }, []);
 
+  async function autenticarDispositivo(): Promise<boolean> {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        return window.confirm(
+          'IFPass: Confirme sua identidade para liberar a carteirinha NFC.'
+        );
+      }
+      return true;
+    }
+
+    try {
+      const nivelSeguranca = await LocalAuthentication.getEnrolledLevelAsync();
+
+      if (nivelSeguranca === LocalAuthentication.SecurityLevel.NONE) {
+        Alert.alert(
+          'Segurança necessária',
+          'Cadastre uma biometria (Face ID / Digital) ou senha de desbloqueio no seu celular para usar a carteirinha NFC.'
+        );
+        return false;
+      }
+
+      const resultado = await LocalAuthentication.authenticateAsync({
+        promptMessage: 'Confirme para liberar a carteirinha NFC',
+        promptSubtitle: 'IFPass • Carteira Digital',
+        promptDescription:
+          'Use sua biometria ou senha do celular para enviar sua matrícula à catraca',
+        cancelLabel: 'Cancelar',
+        fallbackLabel: 'Usar senha do celular',
+        disableDeviceFallback: false,
+      });
+
+      if (resultado.success) {
+        try {
+          const Haptics = await import('expo-haptics');
+          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        } catch {}
+        return true;
+      }
+
+      if (
+        resultado.error !== 'user_cancel' &&
+        resultado.error !== 'app_cancel' &&
+        resultado.error !== 'system_cancel'
+      ) {
+        Alert.alert(
+          'Autenticação não concluída',
+          'Não foi possível validar sua biometria ou senha do celular. Tente novamente.'
+        );
+      }
+
+      return false;
+    } catch (error) {
+      console.warn('Erro na autenticação local:', error);
+      Alert.alert(
+        'Erro de autenticação',
+        'Não foi possível abrir a verificação de biometria/senha do aparelho.'
+      );
+      return false;
+    }
+  }
+
+  /* =========================================================================
+   * ATIVAR DETECTOR NFC (DIRETO NA TELA DA CARTEIRINHA):
+   * - Não libera ao clicar e NÃO usa sensor de movimento (Accelerometer).
+   * - Usa magnitude escalar do campo magnético (|B|) para detectar quando
+   *   você aproxima fisicamente este celular do outro celular (Catraca).
+   * - Ao aproximar, envia a matrícula para a Catraca e aguarda a resposta!
+   * ========================================================================= */
 
   async function ativarDetectorNFC() {
+    if (statusRef.current === 'autenticando') {
+      return;
+    }
+
     if (
       statusRef.current === 'aguardando_aproximacao' ||
       statusRef.current === 'enviando_para_catraca'
@@ -317,13 +393,20 @@ export default function CarteirinhaScreen() {
 
     pararSensorProximidade();
     limparTimersRede();
+    setMotivoNegado('');
+    setHorarioResposta('');
+    atualizarStatus('autenticando');
+
+    const autenticado = await autenticarDispositivo();
+    if (!autenticado) {
+      atualizarStatus('ocioso');
+      return;
+    }
 
     const requestId = `nfc_${Date.now()}_${Math.random()
       .toString(36)
       .substring(2, 6)}`;
     activeRequestIdRef.current = requestId;
-    setMotivoNegado('');
-    setHorarioResposta('');
     atualizarStatus('aguardando_aproximacao');
 
     const credencial = {
@@ -444,6 +527,7 @@ export default function CarteirinhaScreen() {
     router.replace('/login');
   }
 
+  const autenticando = status === 'autenticando';
   const detectorAtivo = status === 'aguardando_aproximacao';
   const enviando = status === 'enviando_para_catraca';
   const qrExpirado = credencialQr !== null && agora >= credencialQr.expiraEm;
@@ -541,6 +625,7 @@ export default function CarteirinhaScreen() {
             <View
               style={[
                 styles.statusCard,
+                autenticando && styles.statusCardAutenticando,
                 status === 'aguardando_aproximacao' && styles.statusCardAtivo,
                 status === 'liberado' && styles.statusCardLiberado,
                 status === 'negado' && styles.statusCardNegado,
@@ -550,6 +635,7 @@ export default function CarteirinhaScreen() {
                 <View
                   style={[
                     styles.indicador,
+                    autenticando && styles.indicadorAlerta,
                     detectorAtivo && styles.indicadorAtivo,
                     enviando && styles.indicadorEnviando,
                     status === 'liberado' && styles.indicadorLiberado,
@@ -560,6 +646,7 @@ export default function CarteirinhaScreen() {
                 <Text
                   style={[
                     styles.statusTexto,
+                    autenticando && styles.textoAlerta,
                     detectorAtivo && styles.textoAzul,
                     enviando && styles.textoAzul,
                     status === 'liberado' && styles.textoVerde,
@@ -567,19 +654,21 @@ export default function CarteirinhaScreen() {
                     status === 'sem_resposta' && styles.textoAlerta,
                   ]}
                 >
-                  {status === 'ocioso' && 'Pronto para detectar acesso'}
+                  {status === 'ocioso' && 'Protegido por biometria / senha'}
+                  {status === 'autenticando' &&
+                    'Confirmando biometria / senha...'}
                   {status === 'aguardando_aproximacao' &&
-                    'Aproxime o celular da Catraca'}
+                    'Identidade confirmada • Aproxime da Catraca'}
                   {status === 'enviando_para_catraca' &&
                     'Aguardando resposta da Catraca...'}
                   {status === 'liberado' && 'Acesso Liberado'}
                   {status === 'negado' && 'Acesso Recusado'}
                   {status === 'sem_resposta' && 'Catraca não respondeu'}
                 </Text>
-                {enviando && (
+                {(autenticando || enviando) && (
                   <ActivityIndicator
                     size="small"
-                    color="#2563EB"
+                    color={autenticando ? '#D97706' : '#2563EB'}
                     style={{ marginLeft: 6 }}
                   />
                 )}
@@ -602,21 +691,24 @@ export default function CarteirinhaScreen() {
               <TouchableOpacity
                 style={[
                   styles.botaoPrincipal,
+                  autenticando && styles.botaoAutenticando,
                   detectorAtivo && styles.botaoAtivo,
                   enviando && styles.botaoEnviando,
                   status === 'liberado' && styles.botaoLiberado,
                   status === 'negado' && styles.botaoNegado,
                 ]}
                 onPress={ativarDetectorNFC}
+                disabled={autenticando}
                 activeOpacity={0.85}
               >
                 <Text style={styles.botaoTexto}>
-                  {status === 'ocioso' && 'Detectar Acesso (NFC)'}
+                  {status === 'ocioso' && '🔒 Detectar Acesso (NFC)'}
+                  {status === 'autenticando' && 'Verificando biometria / senha...'}
                   {status === 'aguardando_aproximacao' &&
                     'Aproxime da Catraca... (Cancelar)'}
                   {status === 'enviando_para_catraca' &&
                     'Validando matrícula na Catraca...'}
-                  {status === 'liberado' && 'Detectar Novo Acesso'}
+                  {status === 'liberado' && '🔒 Detectar Novo Acesso'}
                   {status === 'negado' && 'Tentar Novamente'}
                   {status === 'sem_resposta' && 'Tentar Novamente'}
                 </Text>
@@ -720,6 +812,10 @@ const styles = StyleSheet.create({
   statusCardAtivo: {
     backgroundColor: '#EFF6FF',
     borderColor: '#93C5FD',
+  },
+  statusCardAutenticando: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FCD34D',
   },
   statusCardLiberado: {
     backgroundColor: '#F0FDF4',
@@ -876,6 +972,9 @@ const styles = StyleSheet.create({
   },
   botaoAtivo: {
     backgroundColor: '#2563EB',
+  },
+  botaoAutenticando: {
+    backgroundColor: '#D97706',
   },
   botaoEnviando: {
     backgroundColor: '#1D4ED8',
