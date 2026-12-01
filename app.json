@@ -8,7 +8,7 @@
     "scheme": "ifpassmobile",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/icon.png"
     },
     "android": {
       "adaptiveIcon": {
@@ -38,6 +38,7 @@
         }
       ],
       "expo-audio",
+
       "react-native-nfc-manager",
       [
         "expo-local-authentication",
