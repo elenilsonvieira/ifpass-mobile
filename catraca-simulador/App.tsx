@@ -11,7 +11,7 @@ import {
   Vibration,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Magnetometer } from 'expo-sensors';
 import {
   NfcSyncBus,
@@ -197,43 +197,38 @@ export default function App() {
     atualizarEstado('lendo');
     vibrarSeguro(60);
 
-    setTimeout(async () => {
-      const agora = new Date().toLocaleTimeString('pt-BR');
-      const matriculaValida = Boolean(
-        aluno.matricula && aluno.matricula.trim().length > 0
-      );
-      const deveLiberar = matriculaValida && modoRef.current === 'liberar';
-
-      const resultado: 'liberado' | 'negado' = deveLiberar
+    const agora = new Date().toLocaleTimeString('pt-BR');
+    const resultado: 'liberado' | 'negado' =
+      modoRef.current === 'liberar'
         ? 'liberado'
         : 'negado';
-      const motivo = !matriculaValida
-        ? 'Matrícula não identificada no sinal NFC'
-        : modoRef.current === 'recusar'
+    const motivo =
+      modoRef.current === 'recusar'
         ? 'Entrada recusada pela catraca (matrícula bloqueada)'
         : undefined;
 
-      decisoesCacheRef.current.set(requestId, {
+    decisoesCacheRef.current.set(requestId, {
+      resultado,
+      motivo,
+      horario: agora,
+      matricula: aluno.matricula,
+    });
+    processandoIdsRef.current.delete(requestId);
+
+    const enviarResposta = () => {
+      syncBusRef.current?.publish({
+        type: 'CATRACA_DECISION',
+        requestId,
+        matricula: aluno.matricula,
         resultado,
         motivo,
         horario: agora,
-        matricula: aluno.matricula,
       });
-      processandoIdsRef.current.delete(requestId);
+    };
+    enviarResposta();
+    setTimeout(enviarResposta, 250);
 
-      const enviarResposta = () => {
-        syncBusRef.current?.publish({
-          type: 'CATRACA_DECISION',
-          requestId,
-          matricula: aluno.matricula,
-          resultado,
-          motivo,
-          horario: agora,
-        });
-      };
-      enviarResposta();
-      setTimeout(enviarResposta, 250);
-
+    setTimeout(async () => {
       if (resultado === 'liberado') {
         setMotivoRecusa('');
         atualizarEstado('liberado');
@@ -416,6 +411,7 @@ export default function App() {
   }
 
   return (
+    <SafeAreaProvider>
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" />
       <ScrollView contentContainerStyle={styles.container}>
@@ -657,6 +653,7 @@ export default function App() {
         </View>
       </ScrollView>
     </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 

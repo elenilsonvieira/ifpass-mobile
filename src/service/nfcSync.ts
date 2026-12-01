@@ -76,6 +76,7 @@ export type MensagemNFC =
 
 const MQTT_TOPIC = 'ifpass/guarabira/nfc/expo-go/v3';
 const BROKERS_WSS = [
+  'wss://mqtt.eclipseprojects.io:443/mqtt',
   'wss://broker.emqx.io:8084/mqtt',
   'wss://broker.hivemq.com:8884/mqtt',
 ];
@@ -217,7 +218,7 @@ export class NfcSyncBus {
       if (this.socketsConnected.size === 0) {
         this.connectWebSockets();
       }
-    }, 5000);
+    }, 15000);
   }
 
   public stop() {
