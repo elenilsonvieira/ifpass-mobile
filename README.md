@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Emulação HCE da matrícula
 
 O HCE é registrado no prebuild Android pelo plugin `plugins/withReactNativeHce.js`.
@@ -19,61 +18,28 @@ esse fluxo sem validar os requisitos de segurança do sistema de acesso.
 
 Os ícones em `assets/images` são provisórios e podem ser substituídos pelos
 assets oficiais do IFPASS.
-=======
-# Welcome to your Expo app 👋
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+## API e autenticação
 
-## Get started
+O login envia `matricula` e `senha` para `POST /v1/auth/login`. A URL base padrão
+é `http://127.0.0.1:5000`; no emulador Android, o app usa
+`http://10.0.2.2:5000` para alcançar a mesma API executada no computador.
 
-1. Install dependencies
+Para usar outra URL base, configure `EXPO_PUBLIC_API_URL` para Android/iOS e
+`EXPO_PUBLIC_API_URL_WEB` para navegador em `.env.local` (sem incluir
+`/v1/auth/login`) e reinicie o Expo. No navegador, o armazenamento da sessão
+usa `sessionStorage`; em dispositivos nativos, usa SecureStore.
 
-   ```bash
-   npm install
-   ```
+Na rede Wi-Fi atual, o computador está em `192.168.0.102`. Para testar neste
+celular, configure `.env.local` com
+`EXPO_PUBLIC_API_URL=http://192.168.0.102:5000`. O backend precisa escutar
+nesse endereço; veja as instruções de acesso pela rede local no README da API.
 
-2. Start the app
+O endpoint de login retorna os dados básicos em `usuario` (matrícula, nome e
+tipo), sem token de sessão. O app guarda somente esse perfil localmente, nunca
+a senha ou os tokens do SUAP, e mantém a sessão até o usuário sair.
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
->>>>>>> upstream/main
+Para executar no navegador, a API precisa permitir CORS para a origem do Expo
+Web (por exemplo, `http://localhost:8081`) e os cabeçalhos `Content-Type` e os
+métodos usados pelo app. Essa autorização é configurada no servidor da API;
+não pode ser contornada pelo frontend.

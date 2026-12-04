@@ -15,7 +15,10 @@ export default function StudentCard({
   curso,
   matricula,
   situacaoAtiva,
+  tipo,
 }: Estudante) {
+  const corSituacao =
+    situacaoAtiva === undefined ? '#64748B' : situacaoAtiva ? '#1E8E3E' : '#D93025';
   const temFotoValida =
     typeof fotoUrl === 'string' &&
     (fotoUrl.startsWith('http://') ||
@@ -29,22 +32,33 @@ export default function StudentCard({
         <View
           style={[
             styles.badge,
-            { backgroundColor: situacaoAtiva ? '#E6F4EA' : '#FCE8E6' },
+            {
+              backgroundColor:
+                situacaoAtiva === undefined
+                  ? '#F1F5F9'
+                  : situacaoAtiva
+                    ? '#E6F4EA'
+                    : '#FCE8E6',
+            },
           ]}
         >
           <View
             style={[
               styles.dot,
-              { backgroundColor: situacaoAtiva ? '#1E8E3E' : '#D93025' },
+              { backgroundColor: corSituacao },
             ]}
           />
           <Text
             style={[
               styles.badgeText,
-              { color: situacaoAtiva ? '#1E8E3E' : '#D93025' },
+              { color: corSituacao },
             ]}
           >
-            {situacaoAtiva ? 'ATIVA' : 'INATIVA'}
+            {situacaoAtiva === undefined
+              ? 'AUTENTICADO'
+              : situacaoAtiva
+                ? 'ATIVA'
+                : 'INATIVA'}
           </Text>
         </View>
       </View>
@@ -70,10 +84,14 @@ export default function StudentCard({
       <View style={styles.divisor} />
 
       <View style={styles.footerInfo}>
-        <View style={{ marginBottom: 8 }}>
-          <Text style={styles.label}>Curso</Text>
-          <Text style={styles.valorCurso}>{curso}</Text>
-        </View>
+        {(curso || tipo) && (
+          <View style={{ marginBottom: 8 }}>
+            <Text style={styles.label}>{curso ? 'Curso' : 'Vínculo'}</Text>
+            <Text style={styles.valorCurso}>
+              {curso || (tipo === 'aluno' ? 'Aluno' : 'Servidor')}
+            </Text>
+          </View>
+        )}
         <View>
           <Text style={styles.label}>Instituição</Text>
           <Text style={styles.valorInstituicao}>

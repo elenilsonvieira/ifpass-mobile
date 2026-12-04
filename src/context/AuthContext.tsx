@@ -1,10 +1,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useRouter, useSegments } from 'expo-router';
-import { getStoredToken, login, logout, onUnauthorized } from '../service/AuthService';
+import {
+  getStoredUser,
+  login,
+  logout,
+  type AuthenticatedUser,
+} from '../service/AuthService';
 
 interface AuthContextValue {
   autenticado: boolean;
   carregando: boolean;
+  usuario: AuthenticatedUser | null;
   entrar: (matricula: string, senha: string) => Promise<void>;
   sair: () => Promise<void>;
 }
@@ -12,18 +18,30 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [autenticado, setAutenticado] = useState(false);
+  const [usuario, setUsuario] = useState<AuthenticatedUser | null>(null);
   const [carregando, setCarregando] = useState(true);
   const router = useRouter();
   const segments = useSegments();
+  const autenticado = usuario !== null;
 
   useEffect(() => {
-    getStoredToken()
-      .then((token) => setAutenticado(Boolean(token)))
-      .finally(() => setCarregando(false));
-  }, []);
+    let montado = true;
+    getStoredUser()
+      .then((storedUser) => {
+        if (montado) setUsuario(storedUser);
+      })
+      .catch((error: unknown) => {
+        console.error('Não foi possível restaurar a sessão:', error);
+        if (montado) setUsuario(null);
+      })
+      .finally(() => {
+        if (montado) setCarregando(false);
+      });
 
-  useEffect(() => onUnauthorized(() => setAutenticado(false)), []);
+    return () => {
+      montado = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (carregando) return;
@@ -37,17 +55,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [autenticado, carregando, router, segments]);
 
   const entrar = useCallback(async (matricula: string, senha: string) => {
-    await login(matricula, senha);
-    setAutenticado(true);
+    const authenticatedUser = await login(matricula, senha);
+    setUsuario(authenticatedUser);
   }, []);
 
   const sair = useCallback(async () => {
     await logout();
-    setAutenticado(false);
+    setUsuario(null);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ autenticado, carregando, entrar, sair }}>
+    <AuthContext.Provider value={{ autenticado, carregando, usuario, entrar, sair }}>
       {children}
     </AuthContext.Provider>
   );

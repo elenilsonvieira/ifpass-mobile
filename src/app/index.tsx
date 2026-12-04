@@ -1,43 +1,27 @@
-import { Redirect } from 'expo-router';
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Redirect } from 'expo-router';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, View, Text, Pressable } from 'react-native';
+import React from 'react';
 import StudentCard from '../components/StudentCard';
 import HceMatriculaCard from '../components/HceMatriculaCard';
 import NfcStatusCard from '../components/NfcStatusCard';
-import { Estudante } from '../types/Estudante';
-import { buscarDadosEstudante } from '../service/VisualizarDadosEstudante';
 import { useAuth } from '../context/AuthContext';
 
-export default function Index() {
-  return <Redirect href="/login" />;
 export default function HomeScreen() {
-  const { sair } = useAuth();
-  const [estudante, setEstudante] = useState<Estudante | null>(null);
-  const [carregando, setCarregando] = useState<boolean>(true);
+  const { sair, autenticado, carregando: carregandoAutenticacao, usuario } = useAuth();
 
-  useEffect(() => {
-    async function carregarDados() {
-      try {
-        const dados = await buscarDadosEstudante();
-        setEstudante(dados);
-      } catch (error) {
-        console.error('Erro ao buscar dados do estudante:', error);
-      } finally {
-        setCarregando(false);
-      }
-    }
-    carregarDados();
-  }, []);
+  if (!carregandoAutenticacao && !autenticado) {
+    return <Redirect href="/login" />;
+  }
+
+  if (!usuario) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#2E7D32" />
+      </View>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -53,20 +37,9 @@ export default function HomeScreen() {
         </Pressable>
       </View>
 
-      {carregando ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#2E7D32" />
-          <Text style={styles.loadingText}>Carregando dados da carteirinha...</Text>
-        </View>
-      ) : estudante ? (
-        <>
-          <StudentCard {...estudante} />
-          <NfcStatusCard />
-          <HceMatriculaCard matricula={estudante.matricula} />
-        </>
-      ) : (
-        <Text style={styles.erroText}>Não foi possível carregar os dados.</Text>
-      )}
+      <StudentCard {...usuario} />
+      <NfcStatusCard />
+      <HceMatriculaCard matricula={usuario.matricula} />
     </SafeAreaView>
   );
 }
@@ -102,16 +75,5 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 10,
-    color: '#555',
-    fontSize: 14,
-  },
-  erroText: {
-    textAlign: 'center',
-    color: '#D93025',
-    marginTop: 20,
-    fontSize: 14,
   },
 });

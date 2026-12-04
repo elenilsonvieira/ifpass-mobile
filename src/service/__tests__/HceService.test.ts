@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import {
   HCESession,
   NFCTagType4,
@@ -30,9 +30,12 @@ describe('HceService', () => {
     setEnabled: jest.fn<Promise<void>, [boolean]>(),
   };
   let originalPlatform: string;
+  let originalHceModule: unknown;
 
   beforeEach(() => {
     originalPlatform = Platform.OS;
+    originalHceModule = NativeModules.Hce;
+    Object.defineProperty(NativeModules, 'Hce', { configurable: true, value: {} });
     Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
     session.enabled = false;
     session.setApplication.mockReset().mockResolvedValue(undefined);
@@ -42,6 +45,14 @@ describe('HceService', () => {
   });
 
   afterEach(() => {
+    if (originalHceModule === undefined) {
+      Reflect.deleteProperty(NativeModules, 'Hce');
+    } else {
+      Object.defineProperty(NativeModules, 'Hce', {
+        configurable: true,
+        value: originalHceModule,
+      });
+    }
     Object.defineProperty(Platform, 'OS', {
       configurable: true,
       value: originalPlatform,
@@ -96,6 +107,15 @@ describe('HceService', () => {
 
     await expect(iniciarSessaoHce('005386875')).rejects.toThrow(
       'A emulação HCE está disponível somente no Android.'
+    );
+    expect(HCESession.getInstance).not.toHaveBeenCalled();
+  });
+
+  it('informa quando o módulo nativo não está instalado', async () => {
+    Reflect.deleteProperty(NativeModules, 'Hce');
+
+    await expect(sessaoHceAtiva()).rejects.toThrow(
+      'O HCE nativo não está disponível. Use um build de desenvolvimento Android; o Expo Go não inclui esse módulo.'
     );
     expect(HCESession.getInstance).not.toHaveBeenCalled();
   });
