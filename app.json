@@ -39,8 +39,12 @@
       ],
       "expo-audio",
       "react-native-nfc-manager",
-      "./plugins/withReactNativeHce",
-      "expo-secure-store"
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Permitir que o IFPass use o Face ID para confirmar sua identidade antes de liberar a carteirinha NFC."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
