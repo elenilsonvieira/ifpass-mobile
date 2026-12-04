@@ -53,7 +53,7 @@ function getApiUrl(): string {
 
 export const api = create({
   baseURL: getApiUrl(),
-  timeout: 8000,
+  timeout: 20000,
   headers: { 'Content-Type': 'application/json' },
 });
 
