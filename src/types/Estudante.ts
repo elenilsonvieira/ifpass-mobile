@@ -1,7 +1,8 @@
 export interface Estudante {
   nome: string;
-  fotoUrl: string;
-  curso: string;
   matricula: string;
-  situacaoAtiva: boolean;
+  fotoUrl?: string;
+  curso?: string;
+  situacaoAtiva?: boolean;
+  tipo?: 'aluno' | 'servidor';
 }

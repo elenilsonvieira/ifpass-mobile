@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Magnetometer } from 'expo-sensors';
 import * as LocalAuthentication from 'expo-local-authentication';
 import QRCode from 'react-native-qrcode-svg';
@@ -24,6 +24,7 @@ import NfcStatusCard from '../components/NfcStatusCard';
 import { Estudante } from '../types/Estudante';
 import { buscarDadosEstudante } from '../service/VisualizarDadosEstudante';
 import { NfcSyncBus, type MensagemNFC } from '../service/nfcSync';
+import { useAuth } from '../context/AuthContext';
 
 type StatusAcesso =
   | 'ocioso'
@@ -50,7 +51,7 @@ const LEITURAS_CONSECUTIVAS_NECESSARIAS = 2;
 
 export default function CarteirinhaScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ matricula?: string }>();
+  const { usuario } = useAuth();
 
   const [estudante, setEstudante] = useState<Estudante | null>(null);
   const [carregando, setCarregando] = useState<boolean>(true);
@@ -174,7 +175,7 @@ export default function CarteirinhaScreen() {
     const credencial = {
       nome: alunoAtual.nome,
       matricula: alunoAtual.matricula,
-      curso: alunoAtual.curso,
+      curso: alunoAtual.curso ?? 'Não informado',
       instituicao: INSTITUICAO_PADRAO,
     };
 
@@ -259,21 +260,26 @@ export default function CarteirinhaScreen() {
 
   // Carrega dados do estudante (com a matrícula vinda da tela de login)
   useEffect(() => {
-    async function carregarDados() {
+    let montado = true;
+    function carregarDados() {
       try {
-        const matriculaParam =
-          typeof params.matricula === 'string' ? params.matricula : undefined;
-        const dados = await buscarDadosEstudante(matriculaParam);
-        setEstudante(dados);
-        estudanteRef.current = dados;
+        const dados = buscarDadosEstudante(usuario);
+        if (montado) {
+          setEstudante(dados);
+          estudanteRef.current = dados;
+        }
       } catch (error) {
         console.error('Erro ao buscar dados do estudante:', error);
       } finally {
-        setCarregando(false);
+        if (montado) setCarregando(false);
       }
     }
     carregarDados();
-  }, [params.matricula]);
+
+    return () => {
+      montado = false;
+    };
+  }, [usuario]);
 
   // Inicializa o barramento NFC em tempo real com o 2º celular (Catraca)
   useEffect(() => {
@@ -412,7 +418,7 @@ export default function CarteirinhaScreen() {
     const credencial = {
       nome: alunoAtual.nome,
       matricula: alunoAtual.matricula,
-      curso: alunoAtual.curso,
+      curso: alunoAtual.curso ?? 'Não informado',
       instituicao: INSTITUICAO_PADRAO,
     };
     const transmitirSinalArmado = () => {
