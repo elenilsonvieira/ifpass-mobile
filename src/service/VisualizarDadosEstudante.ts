@@ -1,15 +1,15 @@
 import { Estudante } from '../types/Estudante';
+import { getStoredUser } from './AuthService';
 
-export async function buscarDadosEstudante(matriculaCustom?: string): Promise<Estudante> {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({
-        nome: 'Elenilson Vieira',
-        fotoUrl: '',
-        curso: 'Sistemas para Internet',
-        matricula: matriculaCustom?.trim() || '20241014040029',
-        situacaoAtiva: true,
-      });
-    }, 300);
-  });
+export async function buscarDadosEstudante(): Promise<Estudante> {
+  const usuario = await getStoredUser();
+  if (!usuario) {
+    throw new Error('Não há um usuário autenticado salvo no dispositivo.');
+  }
+
+  return {
+    matricula: usuario.matricula,
+    nome: usuario.nome,
+    tipo: usuario.tipo,
+  };
 }

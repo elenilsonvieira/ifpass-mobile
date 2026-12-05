@@ -1,18 +1,6 @@
-import axios from 'axios';
+import { api } from './AuthService';
 import { HistoricoPaginadoResponse } from '../types/Acessos';
-
-export const api = axios.create({
-  baseURL: process.env.EXPO_PUBLIC_API_URL || 'http://10.0.2.2:3000',
-  timeout: 8000,
-});
-
-api.interceptors.request.use((config: any) => {
-  const token = '';
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
+export { api };
 
 export async function buscarHistoricoAcessos(
   page: number = 1,
