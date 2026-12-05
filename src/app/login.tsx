@@ -29,6 +29,8 @@ export default function LoginScreen() {
     setErro(null);
     try {
       await entrar(matricula.trim(), senha);
+      setMatricula('');
+      setSenha('');
     } catch (error) {
       setErro(getApiErrorMessage(error));
     } finally {

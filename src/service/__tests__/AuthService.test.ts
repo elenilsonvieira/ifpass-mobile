@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import { api, getStoredUser, login, logout } from '../AuthService';
+import { api, clearStoredAuthData, login, logout } from '../AuthService';
 
 jest.mock('axios', () => {
   const instance = {
@@ -62,9 +62,9 @@ describe('AuthService', () => {
     }
   });
 
-  it('envia as credenciais e armazena somente os dados retornados pela API', async () => {
+  it('envia as credenciais e mantém o perfil somente em memória', async () => {
     jest.mocked(api.post).mockResolvedValue({
-      data: { usuario },
+      data: { autenticado: true, usuario },
     } as never);
 
     await expect(login(usuario.matricula, 'senha-teste')).resolves.toEqual(usuario);
@@ -73,25 +73,20 @@ describe('AuthService', () => {
       matricula: usuario.matricula,
       senha: 'senha-teste',
     });
-    expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
-      'ifpass_authenticated_user',
-      JSON.stringify(usuario)
-    );
-    expect(SecureStore.setItemAsync).not.toHaveBeenCalledWith(
-      expect.any(String),
-      'senha-teste'
-    );
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+    expect(SecureStore.getItemAsync).not.toHaveBeenCalled();
   });
 
-  it('restaura o perfil salvo e o remove ao sair', async () => {
-    jest.mocked(SecureStore.getItemAsync).mockResolvedValue(JSON.stringify(usuario));
-
-    await expect(getStoredUser()).resolves.toEqual(usuario);
+  it('remove os dados de autenticação antigos ao limpar a sessão', async () => {
+    await clearStoredAuthData();
     await logout();
 
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(
       'ifpass_authenticated_user'
     );
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('ifpass_auth_token');
+    expect(SecureStore.getItemAsync).not.toHaveBeenCalled();
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
   });
 
   it('rejeita resposta de login fora do contrato da API', async () => {
@@ -103,27 +98,36 @@ describe('AuthService', () => {
     expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
   });
 
-  it('usa sessionStorage no navegador em vez do SecureStore nativo', async () => {
+  it('não aceita perfil retornado sem confirmação explícita do SUAP', async () => {
+    jest.mocked(api.post).mockResolvedValue({
+      data: { autenticado: false, usuario },
+    } as never);
+
+    await expect(login(usuario.matricula, 'senha-teste')).rejects.toThrow(
+      'A API não retornou os dados esperados do usuário.'
+    );
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  });
+
+  it('limpa dados antigos do navegador sem persistir perfil ou credenciais', async () => {
     Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
       value: { sessionStorage: webSessionStorage },
     });
-    jest.mocked(api.post).mockResolvedValue({ data: { usuario } } as never);
+    jest.mocked(api.post).mockResolvedValue({
+      data: { autenticado: true, usuario },
+    } as never);
 
     await login(usuario.matricula, 'senha-teste');
-    webSessionStorage.getItem.mockReturnValue(JSON.stringify(usuario));
-    await expect(getStoredUser()).resolves.toEqual(usuario);
     await logout();
 
-    expect(webSessionStorage.setItem).toHaveBeenCalledWith(
-      'ifpass_authenticated_user',
-      JSON.stringify(usuario)
-    );
     expect(webSessionStorage.removeItem).toHaveBeenCalledWith(
       'ifpass_authenticated_user'
     );
-    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+    expect(webSessionStorage.removeItem).toHaveBeenCalledWith('ifpass_auth_token');
+    expect(webSessionStorage.setItem).not.toHaveBeenCalled();
     expect(SecureStore.getItemAsync).not.toHaveBeenCalled();
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
   });
 });

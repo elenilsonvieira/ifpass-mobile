@@ -27,8 +27,7 @@ O login envia `matricula` e `senha` para `POST /v1/auth/login`. A URL base padr�
 
 Para usar outra URL base, configure `EXPO_PUBLIC_API_URL` para Android/iOS e
 `EXPO_PUBLIC_API_URL_WEB` para navegador em `.env.local` (sem incluir
-`/v1/auth/login`) e reinicie o Expo. No navegador, o armazenamento da sessão
-usa `sessionStorage`; em dispositivos nativos, usa SecureStore.
+`/v1/auth/login`) e reinicie o Expo.
 
 Na rede Wi-Fi atual, o computador está em `192.168.0.102`. Para testar neste
 celular, configure `.env.local` com
@@ -36,8 +35,10 @@ celular, configure `.env.local` com
 nesse endereço; veja as instruções de acesso pela rede local no README da API.
 
 O endpoint de login retorna os dados básicos em `usuario` (matrícula, nome e
-tipo), sem token de sessão. O app guarda somente esse perfil localmente, nunca
-a senha ou os tokens do SUAP, e mantém a sessão até o usuário sair.
+tipo), sem token de sessão. O perfil fica somente em memória enquanto o app
+está aberto; senha e matrícula não são persistidas. Ao sair ou abrir o app, a
+sessão anterior é encerrada e os dados de autenticação antigos são removidos,
+exigindo um novo login.
 
 Para executar no navegador, a API precisa permitir CORS para a origem do Expo
 Web (por exemplo, `http://localhost:8081`) e os cabeçalhos `Content-Type` e os

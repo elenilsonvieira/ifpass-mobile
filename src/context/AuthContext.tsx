@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useRouter, useSegments } from 'expo-router';
 import {
-  getStoredUser,
+  clearStoredAuthData,
   login,
   logout,
   type AuthenticatedUser,
@@ -26,13 +26,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let montado = true;
-    getStoredUser()
-      .then((storedUser) => {
-        if (montado) setUsuario(storedUser);
-      })
+    clearStoredAuthData()
       .catch((error: unknown) => {
-        console.error('Não foi possível restaurar a sessão:', error);
-        if (montado) setUsuario(null);
+        console.error('Não foi possível limpar os dados antigos da sessão:', error);
       })
       .finally(() => {
         if (montado) setCarregando(false);
@@ -60,8 +56,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const sair = useCallback(async () => {
-    await logout();
     setUsuario(null);
+    await logout();
   }, []);
 
   return (

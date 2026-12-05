@@ -24,6 +24,7 @@ import NfcStatusCard from '../components/NfcStatusCard';
 import { Estudante } from '../types/Estudante';
 import { buscarDadosEstudante } from '../service/VisualizarDadosEstudante';
 import { NfcSyncBus, type MensagemNFC } from '../service/nfcSync';
+import { useAuth } from '../context/AuthContext';
 
 type StatusAcesso =
   | 'ocioso'
@@ -50,6 +51,7 @@ const LEITURAS_CONSECUTIVAS_NECESSARIAS = 2;
 
 export default function CarteirinhaScreen() {
   const router = useRouter();
+  const { usuario } = useAuth();
 
   const [estudante, setEstudante] = useState<Estudante | null>(null);
   const [carregando, setCarregando] = useState<boolean>(true);
@@ -259,9 +261,9 @@ export default function CarteirinhaScreen() {
   // Carrega dados do estudante (com a matrícula vinda da tela de login)
   useEffect(() => {
     let montado = true;
-    async function carregarDados() {
+    function carregarDados() {
       try {
-        const dados = await buscarDadosEstudante();
+        const dados = buscarDadosEstudante(usuario);
         if (montado) {
           setEstudante(dados);
           estudanteRef.current = dados;
@@ -277,7 +279,7 @@ export default function CarteirinhaScreen() {
     return () => {
       montado = false;
     };
-  }, []);
+  }, [usuario]);
 
   // Inicializa o barramento NFC em tempo real com o 2º celular (Catraca)
   useEffect(() => {

@@ -1,10 +1,9 @@
 import { Estudante } from '../types/Estudante';
-import { getStoredUser } from './AuthService';
+import type { AuthenticatedUser } from './AuthService';
 
-export async function buscarDadosEstudante(): Promise<Estudante> {
-  const usuario = await getStoredUser();
+export function buscarDadosEstudante(usuario: AuthenticatedUser | null): Estudante {
   if (!usuario) {
-    throw new Error('Não há um usuário autenticado salvo no dispositivo.');
+    throw new Error('Não há um usuário autenticado na sessão atual.');
   }
 
   return {

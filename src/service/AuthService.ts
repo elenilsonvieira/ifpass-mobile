@@ -5,32 +5,18 @@ import { Platform } from 'react-native';
 const TOKEN_KEY = 'ifpass_auth_token';
 const USER_KEY = 'ifpass_authenticated_user';
 
-async function getStoredItem(key: string): Promise<string | null> {
+export async function clearStoredAuthData(): Promise<void> {
   if (Platform.OS === 'web') {
-    return typeof window === 'undefined'
-      ? null
-      : window.sessionStorage.getItem(key);
-  }
-  return SecureStore.getItemAsync(key);
-}
-
-async function setStoredItem(key: string, value: string): Promise<void> {
-  if (Platform.OS === 'web') {
-    if (typeof window === 'undefined') {
-      throw new Error('O armazenamento da sessão não está disponível.');
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(USER_KEY);
+      window.sessionStorage.removeItem(TOKEN_KEY);
     }
-    window.sessionStorage.setItem(key, value);
     return;
   }
-  await SecureStore.setItemAsync(key, value);
-}
-
-async function removeStoredItem(key: string): Promise<void> {
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined') window.sessionStorage.removeItem(key);
-    return;
-  }
-  await SecureStore.deleteItemAsync(key);
+  await Promise.all([
+    SecureStore.deleteItemAsync(USER_KEY),
+    SecureStore.deleteItemAsync(TOKEN_KEY),
+  ]);
 }
 
 export interface AuthenticatedUser {
@@ -58,6 +44,7 @@ export const api = create({
 });
 
 export interface LoginResponse {
+  autenticado?: boolean;
   usuario?: unknown;
 }
 
@@ -95,12 +82,13 @@ export function getApiErrorMessage(error: unknown): string {
 }
 
 export async function login(matricula: string, senha: string): Promise<AuthenticatedUser> {
+  await clearStoredAuthData();
   const { data } = await api.post<LoginResponse>('/v1/auth/login', {
     matricula,
     senha,
   });
 
-  if (!isAuthenticatedUser(data.usuario)) {
+  if (data.autenticado !== true || !isAuthenticatedUser(data.usuario)) {
     throw new Error('A API não retornou os dados esperados do usuário.');
   }
 
@@ -109,36 +97,9 @@ export async function login(matricula: string, senha: string): Promise<Authentic
     nome: data.usuario.nome,
     tipo: data.usuario.tipo,
   };
-  await setStoredItem(USER_KEY, JSON.stringify(usuario));
-  await removeStoredItem(TOKEN_KEY);
   return usuario;
 }
 
-export async function getStoredUser(): Promise<AuthenticatedUser | null> {
-  const storedUser = await getStoredItem(USER_KEY);
-  if (!storedUser) return null;
-
-  let user: unknown;
-  try {
-    user = JSON.parse(storedUser);
-  } catch {
-    await removeStoredItem(USER_KEY);
-    throw new Error('Os dados locais do usuário estão inválidos. Faça login novamente.');
-  }
-
-  if (!isAuthenticatedUser(user)) {
-    await removeStoredItem(USER_KEY);
-    throw new Error('Os dados locais do usuário estão inválidos. Faça login novamente.');
-  }
-
-  return {
-    matricula: user.matricula,
-    nome: user.nome,
-    tipo: user.tipo,
-  };
-}
-
 export async function logout(): Promise<void> {
-  await removeStoredItem(USER_KEY);
-  await removeStoredItem(TOKEN_KEY);
+  await clearStoredAuthData();
 }
