@@ -6,34 +6,53 @@ interface NfcStatusCardProps {
   catracaOnline?: boolean;
   detectorAtivo?: boolean;
   campoDeltaUt?: number;
+  hceDisponivel?: boolean;
+  hceEmulando?: boolean;
 }
 
 export default function NfcStatusCard({
   catracaOnline = false,
   detectorAtivo = false,
   campoDeltaUt = 0,
+  hceDisponivel = false,
+  hceEmulando = false,
 }: NfcStatusCardProps) {
-  const corIcone = detectorAtivo
+  const corIcone = hceEmulando || detectorAtivo
     ? '#2563EB'
-    : catracaOnline
+    : hceDisponivel || catracaOnline
     ? '#1E8E3E'
     : '#F59E0B';
 
-  const descricao = detectorAtivo
+  const titulo = hceDisponivel
+    ? 'Cartão NFC Virtual (HCE • PN532)'
+    : 'Status do Sensor NFC';
+
+  const descricao = hceEmulando
+    ? 'Emulando cartão NFC (AID D2760000850101) — aproxime do leitor PN532'
+    : detectorAtivo
     ? `Detector NFC ativo — aproxime da catraca (campo: ${Math.round(campoDeltaUt)} µT)`
+    : hceDisponivel
+    ? 'HCE pronto — toque abaixo e confirme biometria para emular o cartão'
     : catracaOnline
-    ? 'Catraca detectada e pronta para leitura NFC'
-    : 'Abra o app da Catraca no outro celular';
+    ? 'Catraca simulada conectada e pronta para leitura NFC'
+    : 'Modo Expo Go (para HCE real com PN532, gere a build Android)';
 
   return (
-    <View style={[styles.nfcCard, detectorAtivo && styles.nfcCardAtivo]}>
+    <View
+      style={[
+        styles.nfcCard,
+        (detectorAtivo || hceEmulando) && styles.nfcCardAtivo,
+      ]}
+    >
       <MaterialCommunityIcons
-        name={(catracaOnline || detectorAtivo ? 'nfc' : 'nfc-off') as any}
+        name={
+          (hceDisponivel || catracaOnline || detectorAtivo ? 'nfc' : 'nfc-off') as any
+        }
         size={28}
         color={corIcone}
       />
       <View style={styles.nfcInfo}>
-        <Text style={styles.nfcTitulo}>Status do Sensor NFC</Text>
+        <Text style={styles.nfcTitulo}>{titulo}</Text>
         <Text style={styles.nfcDescricao}>{descricao}</Text>
       </View>
     </View>
