@@ -44,7 +44,8 @@
         {
           "faceIDPermission": "Permitir que o IFPass use o Face ID para confirmar sua identidade antes de liberar a carteirinha NFC."
         }
-      ]
+      ],
+      "./plugins/withHceNfc"
     ],
     "experiments": {
       "typedRoutes": true,

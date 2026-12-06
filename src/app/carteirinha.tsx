@@ -22,6 +22,11 @@ import NfcStatusCard from '../components/NfcStatusCard';
 import { Estudante } from '../types/Estudante';
 import { buscarDadosEstudante } from '../service/VisualizarDadosEstudante';
 import { NfcSyncBus, type MensagemNFC } from '../service/nfcSync';
+import {
+  iniciarEmulacaoCartaoHce,
+  isHceNativoDisponivel,
+  pararEmulacaoCartaoHce,
+} from '../service/hceService';
 
 type StatusAcesso =
   | 'ocioso'
@@ -52,6 +57,8 @@ export default function CarteirinhaScreen() {
   const [horarioResposta, setHorarioResposta] = useState<string>('');
   const [catracaOnline, setCatracaOnline] = useState<boolean>(false);
   const [campoDeltaUt, setCampoDeltaUt] = useState<number>(0);
+  const [hceDisponivel] = useState<boolean>(() => isHceNativoDisponivel());
+  const [hceEmulando, setHceEmulando] = useState<boolean>(false);
 
   const playerRef = useRef<AudioPlayer | null>(null);
   const syncBusRef = useRef<NfcSyncBus | null>(null);
@@ -277,6 +284,7 @@ export default function CarteirinhaScreen() {
       clearInterval(checkCatraca);
       pararSensorProximidade();
       limparTimersRede();
+      pararEmulacaoCartaoHce();
       bus.publish({ type: 'NFC_DISARMED' });
       bus.stop();
       playerRef.current?.release();
@@ -386,16 +394,69 @@ export default function CarteirinhaScreen() {
     activeRequestIdRef.current = requestId;
     atualizarStatus('aguardando_aproximacao');
 
-    // Avisa a Catraca que este usuário ativou o detector NFC e está pronto para encostar
+    const credencialAtual = {
+      nome: alunoAtual.nome,
+      matricula: alunoAtual.matricula,
+      curso: alunoAtual.curso,
+      instituicao: INSTITUICAO_PADRAO,
+    };
+
+    // 1. Modo Hardware Real (Android HCE): transforma o celular em cartão NFC Type 4
+    //    legível diretamente pelo módulo PN532 da catraca física.
+    if (hceDisponivel) {
+      const emulando = await iniciarEmulacaoCartaoHce(credencialAtual, {
+        onConectado: () => {
+          Vibration.vibrate(40);
+        },
+        onLidoPeloLeitor: async () => {
+          if (statusRef.current !== 'aguardando_aproximacao') return;
+          pararSensorProximidade();
+          limparTimersRede();
+          activeRequestIdRef.current = null;
+          await pararEmulacaoCartaoHce();
+          setHceEmulando(false);
+          setMotivoNegado('');
+          setHorarioResposta(new Date().toLocaleTimeString('pt-BR'));
+          atualizarStatus('liberado');
+          await dispararFeedback(true);
+        },
+        onRespostaEscrita: async (conteudoBruto: string) => {
+          try {
+            const parsed = JSON.parse(conteudoBruto);
+            if (parsed?.app === 'IFPASS_RES') {
+              pararSensorProximidade();
+              limparTimersRede();
+              activeRequestIdRef.current = null;
+              await pararEmulacaoCartaoHce();
+              setHceEmulando(false);
+              setHorarioResposta(
+                parsed.horario || new Date().toLocaleTimeString('pt-BR')
+              );
+              if (parsed.resultado === 'liberado') {
+                setMotivoNegado('');
+                atualizarStatus('liberado');
+                await dispararFeedback(true);
+              } else {
+                setMotivoNegado(parsed.motivo || 'Entrada recusada pela catraca');
+                atualizarStatus('negado');
+                await dispararFeedback(false);
+              }
+            }
+          } catch {}
+        },
+      });
+      setHceEmulando(emulando);
+      if (emulando) {
+        // Com HCE nativo ativo, o módulo PN532 lê a tag NFC Type 4 diretamente do chip Android
+        return;
+      }
+    }
+
+    // 2. Fallback para Expo Go / Simulador de Catraca (quando HCE nativo não está disponível)
     syncBusRef.current?.publish({
       type: 'NFC_ARMED',
       requestId,
-      aluno: {
-        nome: alunoAtual.nome,
-        matricula: alunoAtual.matricula,
-        curso: alunoAtual.curso,
-        instituicao: INSTITUICAO_PADRAO,
-      },
+      aluno: credencialAtual,
     });
 
     try {
@@ -447,6 +508,8 @@ export default function CarteirinhaScreen() {
   function reiniciar() {
     pararSensorProximidade();
     limparTimersRede();
+    pararEmulacaoCartaoHce();
+    setHceEmulando(false);
     activeRequestIdRef.current = null;
     setMotivoNegado('');
     setHorarioResposta('');
@@ -488,11 +551,13 @@ export default function CarteirinhaScreen() {
             {/* Carteirinha Estudantil */}
             <StudentCard {...estudante} />
 
-            {/* Status do Sensor NFC + Conexão com a Catraca */}
+            {/* Status do Sensor NFC + Emulação HCE (PN532) */}
             <NfcStatusCard
               catracaOnline={catracaOnline}
               detectorAtivo={detectorAtivo}
               campoDeltaUt={campoDeltaUt}
+              hceDisponivel={hceDisponivel}
+              hceEmulando={hceEmulando}
             />
 
             {/* Bloco de Feedback de Acesso da Catraca */}
