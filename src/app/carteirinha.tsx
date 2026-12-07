@@ -239,16 +239,25 @@ export default function CarteirinhaScreen() {
       return;
     }
 
-    // Resposta definitiva vinda da Catraca (Liberado ou Recusado)
-    if (
+    // Resposta definitiva vinda da Catraca / API (Liberado ou Recusado)
+    const mesmoRequest =
+      Boolean(activeRequestIdRef.current) &&
       msg.type === 'CATRACA_DECISION' &&
-      activeRequestIdRef.current &&
-      msg.requestId === activeRequestIdRef.current
-    ) {
+      msg.requestId === activeRequestIdRef.current;
+    const mesmaMatriculaAguardando =
+      msg.type === 'CATRACA_DECISION' &&
+      (statusRef.current === 'aguardando_aproximacao' ||
+        statusRef.current === 'enviando_para_catraca') &&
+      Boolean(estudanteRef.current?.matricula) &&
+      msg.matricula === estudanteRef.current?.matricula;
+
+    if (msg.type === 'CATRACA_DECISION' && (mesmoRequest || mesmaMatriculaAguardando)) {
       lastCatracaSeenRef.current = Date.now();
       setCatracaOnline(true);
       pararSensorProximidade();
       limparTimersRede();
+      await pararEmulacaoCartaoHce();
+      setHceEmulando(false);
       activeRequestIdRef.current = null;
       setHorarioResposta(msg.horario || new Date().toLocaleTimeString('pt-BR'));
 
@@ -432,17 +441,24 @@ export default function CarteirinhaScreen() {
         onConectado: () => {
           Vibration.vibrate(40);
         },
-        onLidoPeloLeitor: async () => {
+        onLidoPeloLeitor: () => {
           if (statusRef.current !== 'aguardando_aproximacao') return;
           pararSensorProximidade();
           limparTimersRede();
-          activeRequestIdRef.current = null;
-          await pararEmulacaoCartaoHce();
-          setHceEmulando(false);
-          setMotivoNegado('');
-          setHorarioResposta(new Date().toLocaleTimeString('pt-BR'));
-          atualizarStatus('liberado');
-          await dispararFeedback(true);
+          Vibration.vibrate(60);
+          atualizarStatus('enviando_para_catraca');
+
+          // Aguarda a catraca validar a matrícula na API e devolver a decisão
+          // (via escrita NFC em onRespostaEscrita ou via barramento CATRACA_DECISION)
+          timeoutTimerRef.current = setTimeout(async () => {
+            if (activeRequestIdRef.current === requestId) {
+              limparTimersRede();
+              activeRequestIdRef.current = null;
+              await pararEmulacaoCartaoHce();
+              setHceEmulando(false);
+              atualizarStatus('sem_resposta');
+            }
+          }, 12000);
         },
         onRespostaEscrita: async (conteudoBruto: string) => {
           try {
