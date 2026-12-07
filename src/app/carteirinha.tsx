@@ -427,7 +427,6 @@ export default function CarteirinhaScreen() {
     atualizarStatus('aguardando_aproximacao');
 
     const credencialAtual = {
-    const credencial = {
       nome: alunoAtual.nome,
       matricula: alunoAtual.matricula,
       curso: alunoAtual.curso,
@@ -493,11 +492,6 @@ export default function CarteirinhaScreen() {
     }
 
     // 2. Fallback para Expo Go / Simulador de Catraca (quando HCE nativo não está disponível)
-    syncBusRef.current?.publish({
-      type: 'NFC_ARMED',
-      requestId,
-      aluno: credencialAtual,
-    });
     const transmitirSinalArmado = () => {
       if (
         activeRequestIdRef.current !== requestId ||
@@ -509,7 +503,7 @@ export default function CarteirinhaScreen() {
       syncBusRef.current?.publish({
         type: 'NFC_ARMED',
         requestId,
-        aluno: credencial,
+        aluno: credencialAtual,
       });
     };
 
