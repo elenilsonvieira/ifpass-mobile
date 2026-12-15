@@ -22,26 +22,36 @@ export default function StudentCard({
       fotoUrl.startsWith('https://') ||
       fotoUrl.startsWith('data:'));
 
+  const instituicaoTexto = 'Instituto Federal da Paraíba (IFPB) - Campus Guarabira';
+  const situacaoTexto = situacaoAtiva ? 'Ativa' : 'Inativa';
+
   return (
-    <View style={styles.card}>
+    <View
+      style={styles.card}
+      accessible
+      accessibilityRole="summary"
+      accessibilityLabel={`Carteirinha Estudantil IFPASS. Situação ${situacaoTexto}. Nome: ${nome}. Matrícula: ${matricula}. Curso: ${curso}. Instituição: ${instituicaoTexto}.`}
+    >
       <View style={styles.cardHeader}>
         <Text style={styles.instituicao}>IFPASS • Identificação Estudantil</Text>
         <View
           style={[
             styles.badge,
-            { backgroundColor: situacaoAtiva ? '#E6F4EA' : '#FCE8E6' },
+            { backgroundColor: situacaoAtiva ? '#DCFCE7' : '#FEE2E2' },
           ]}
         >
           <View
+            importantForAccessibility="no"
+            accessibilityElementsHidden
             style={[
               styles.dot,
-              { backgroundColor: situacaoAtiva ? '#1E8E3E' : '#D93025' },
+              { backgroundColor: situacaoAtiva ? '#166534' : '#991B1B' },
             ]}
           />
           <Text
             style={[
               styles.badgeText,
-              { color: situacaoAtiva ? '#1E8E3E' : '#D93025' },
+              { color: situacaoAtiva ? '#166534' : '#991B1B' },
             ]}
           >
             {situacaoAtiva ? 'ATIVA' : 'INATIVA'}
@@ -51,9 +61,17 @@ export default function StudentCard({
 
       <View style={styles.perfilRow}>
         {temFotoValida ? (
-          <Image source={{ uri: fotoUrl }} style={styles.foto} />
+          <Image
+            source={{ uri: fotoUrl }}
+            style={styles.foto}
+            accessibilityLabel={`Foto de ${nome}`}
+          />
         ) : (
-          <View style={styles.avatarPlaceholder}>
+          <View
+            style={styles.avatarPlaceholder}
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+          >
             <Text style={styles.avatarIniciais}>{obterIniciais(nome)}</Text>
           </View>
         )}
@@ -76,9 +94,7 @@ export default function StudentCard({
         </View>
         <View>
           <Text style={styles.label}>Instituição</Text>
-          <Text style={styles.valorInstituicao}>
-            Instituto Federal da Paraíba (IFPB) - Campus Guarabira
-          </Text>
+          <Text style={styles.valorInstituicao}>{instituicaoTexto}</Text>
         </View>
       </View>
     </View>
@@ -92,7 +108,7 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 12,
     borderTopWidth: 5,
-    borderTopColor: '#2E7D32',
+    borderTopColor: '#1B5E20',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
@@ -104,17 +120,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 14,
+    gap: 8,
   },
   instituicao: {
+    flex: 1,
     fontSize: 13,
     fontWeight: '700',
-    color: '#2E7D32',
+    color: '#1B5E20',
   },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: 10,
   },
   dot: {
@@ -124,7 +142,7 @@ const styles = StyleSheet.create({
     marginRight: 5,
   },
   badgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: 'bold',
   },
   perfilRow: {
@@ -144,7 +162,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#E6F4EA',
     borderWidth: 1,
-    borderColor: '#C8E6C9',
+    borderColor: '#A5D6A7',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
@@ -152,22 +170,22 @@ const styles = StyleSheet.create({
   avatarIniciais: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#2E7D32',
+    color: '#1B5E20',
   },
   infoCol: {
     flex: 1,
   },
   label: {
-    fontSize: 10,
-    color: '#666',
+    fontSize: 11,
+    color: '#475569',
     textTransform: 'uppercase',
-    fontWeight: '600',
-    marginBottom: 1,
+    fontWeight: '700',
+    marginBottom: 2,
   },
   valorNome: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#111',
+    color: '#0F172A',
     marginBottom: 8,
   },
   valorMatricula: {
@@ -177,7 +195,7 @@ const styles = StyleSheet.create({
   },
   divisor: {
     height: 1,
-    backgroundColor: '#EEEEEE',
+    backgroundColor: '#E2E8F0',
     marginVertical: 12,
   },
   footerInfo: {
@@ -186,11 +204,11 @@ const styles = StyleSheet.create({
   valorCurso: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#222',
+    color: '#0F172A',
   },
   valorInstituicao: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#475569',
+    color: '#334155',
   },
 });

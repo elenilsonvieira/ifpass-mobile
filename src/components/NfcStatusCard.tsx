@@ -18,10 +18,10 @@ export default function NfcStatusCard({
   hceEmulando = false,
 }: NfcStatusCardProps) {
   const corIcone = hceEmulando || detectorAtivo
-    ? '#2563EB'
+    ? '#1D4ED8'
     : hceDisponivel || catracaOnline
-    ? '#1E8E3E'
-    : '#F59E0B';
+    ? '#1B5E20'
+    : '#B45309';
 
   const titulo = hceDisponivel
     ? 'Cartão NFC Virtual (HCE • PN532)'
@@ -39,18 +39,24 @@ export default function NfcStatusCard({
 
   return (
     <View
+      accessible
+      accessibilityRole="text"
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={`${titulo}. ${descricao}`}
       style={[
         styles.nfcCard,
         (detectorAtivo || hceEmulando) && styles.nfcCardAtivo,
       ]}
     >
-      <MaterialCommunityIcons
-        name={
-          (hceDisponivel || catracaOnline || detectorAtivo ? 'nfc' : 'nfc-off') as any
-        }
-        size={28}
-        color={corIcone}
-      />
+      <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <MaterialCommunityIcons
+          name={
+            (hceDisponivel || catracaOnline || detectorAtivo ? 'nfc' : 'nfc-off') as any
+          }
+          size={28}
+          color={corIcone}
+        />
+      </View>
       <View style={styles.nfcInfo}>
         <Text style={styles.nfcTitulo}>{titulo}</Text>
         <Text style={styles.nfcDescricao}>{descricao}</Text>
@@ -67,7 +73,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#CBD5E1',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
@@ -75,7 +81,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   nfcCardAtivo: {
-    borderColor: '#93C5FD',
+    borderColor: '#60A5FA',
     backgroundColor: '#EFF6FF',
   },
   nfcInfo: {
@@ -85,11 +91,11 @@ const styles = StyleSheet.create({
   nfcTitulo: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#1A1A1A',
+    color: '#0F172A',
   },
   nfcDescricao: {
     fontSize: 12,
-    color: '#475569',
+    color: '#334155',
     marginTop: 2,
   },
 });

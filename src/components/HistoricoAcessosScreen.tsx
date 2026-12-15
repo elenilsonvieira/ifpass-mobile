@@ -116,16 +116,25 @@ export function HistoricoAcessosScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.titulo}>Histórico de Acessos</Text>
+        <Text style={styles.titulo} accessibilityRole="header">
+          Histórico de Acessos
+        </Text>
         <Text style={styles.subtitulo}>Entradas e saídas registradas na catraca</Text>
       </View>
 
       {erro ? (
-        <View style={styles.erroBox} accessibilityRole="alert">
+        <View
+          style={styles.erroBox}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="assertive"
+        >
           <Text style={styles.erroTexto}>{erro}</Text>
           <TouchableOpacity
             style={styles.botaoTentarNovamente}
             onPress={() => carregarRegistros(1, 'inicial')}
+            accessibilityRole="button"
+            accessibilityLabel="Tentar novamente"
+            accessibilityHint="Recarrega a lista de registros de acesso"
           >
             <Text style={styles.botaoTentarNovamenteTexto}>Tentar novamente</Text>
           </TouchableOpacity>
@@ -133,7 +142,12 @@ export function HistoricoAcessosScreen() {
       ) : null}
 
       {carregandoInicial ? (
-        <View style={styles.centralizado}>
+        <View
+          style={styles.centralizado}
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="Buscando registros de acesso"
+        >
           <ActivityIndicator size="large" color="#15803D" />
           <Text style={styles.loadingTexto}>Buscando registros...</Text>
         </View>
@@ -303,9 +317,11 @@ const styles = StyleSheet.create({
   botaoTentarNovamente: {
     alignSelf: 'flex-start',
     backgroundColor: '#991B1B',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderRadius: 6,
+    justifyContent: 'center',
   },
   botaoTentarNovamenteTexto: {
     color: '#FFFFFF',

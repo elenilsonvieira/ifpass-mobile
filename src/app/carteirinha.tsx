@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { AudioPlayer } from 'expo-audio';
 import * as Crypto from 'expo-crypto';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Alert,
   Platform,
@@ -99,6 +100,19 @@ export default function CarteirinhaScreen() {
   function atualizarStatus(novo: StatusAcesso) {
     statusRef.current = novo;
     setStatus(novo);
+
+    const anuncios: Partial<Record<StatusAcesso, string>> = {
+      aguardando_aproximacao:
+        'Identidade confirmada. Aproxime o celular da catraca.',
+      enviando_para_catraca: 'Aguardando resposta da catraca.',
+      liberado: 'Acesso liberado pela catraca.',
+      negado: 'Acesso recusado pela catraca.',
+      sem_resposta: 'Catraca não respondeu. Tente novamente.',
+    };
+    const mensagem = anuncios[novo];
+    if (mensagem) {
+      AccessibilityInfo.announceForAccessibility(mensagem);
+    }
   }
 
   function pararSensorProximidade() {
@@ -418,7 +432,6 @@ export default function CarteirinhaScreen() {
     atualizarStatus('aguardando_aproximacao');
 
     const credencialAtual = {
-    const credencial = {
       nome: alunoAtual.nome,
       matricula: alunoAtual.matricula,
       curso: alunoAtual.curso,
@@ -477,11 +490,6 @@ export default function CarteirinhaScreen() {
     }
 
     // 2. Fallback para Expo Go / Simulador de Catraca (quando HCE nativo não está disponível)
-    syncBusRef.current?.publish({
-      type: 'NFC_ARMED',
-      requestId,
-      aluno: credencialAtual,
-    });
     const transmitirSinalArmado = () => {
       if (
         activeRequestIdRef.current !== requestId ||
@@ -493,7 +501,7 @@ export default function CarteirinhaScreen() {
       syncBusRef.current?.publish({
         type: 'NFC_ARMED',
         requestId,
-        aluno: credencial,
+        aluno: credencialAtual,
       });
     };
 
@@ -585,9 +593,15 @@ export default function CarteirinhaScreen() {
       });
       setAgora(emitidoEm);
       setErroQr('');
+      AccessibilityInfo.announceForAccessibility(
+        'QR Code temporário gerado com sucesso.'
+      );
     } catch (error) {
       console.error('Erro ao gerar QR Code temporário:', error);
       setErroQr('Não foi possível gerar o QR Code. Tente novamente.');
+      AccessibilityInfo.announceForAccessibility(
+        'Não foi possível gerar o QR Code.'
+      );
     }
   }
 
@@ -607,16 +621,30 @@ export default function CarteirinhaScreen() {
       <ScrollView contentContainerStyle={styles.container}>
         {/* Cabeçalho */}
         <View style={styles.headerRow}>
-          <View style={{ width: 52 }} />
-          <Text style={styles.tituloHeader}>IFPASS</Text>
-          <TouchableOpacity onPress={sair} style={styles.botaoSair}>
+          <View style={{ width: 56 }} />
+          <Text style={styles.tituloHeader} accessibilityRole="header">
+            IFPASS
+          </Text>
+          <TouchableOpacity
+            onPress={sair}
+            style={styles.botaoSair}
+            accessibilityRole="button"
+            accessibilityLabel="Sair"
+            accessibilityHint="Encerra a sessão da carteirinha e retorna para o login"
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
             <Text style={styles.textoSair}>Sair</Text>
           </TouchableOpacity>
         </View>
 
         {carregando ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#2E7D32" />
+          <View
+            style={styles.loadingContainer}
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel="Carregando dados da carteirinha"
+          >
+            <ActivityIndicator size="large" color="#1B5E20" />
             <Text style={styles.loadingText}>
               Carregando dados da carteirinha...
             </Text>
@@ -626,10 +654,11 @@ export default function CarteirinhaScreen() {
             {/* Carteirinha Estudantil */}
             <StudentCard {...estudante} />
 
-            {/* Status do Sensor NFC + Emulação HCE (PN532) */}
             {/* Fallback de acesso por QR Code temporário, independente do NFC. */}
             <View style={styles.qrCard}>
-              <Text style={styles.qrTitulo}>Acesso sem NFC</Text>
+              <Text style={styles.qrTitulo} accessibilityRole="header">
+                Acesso sem NFC
+              </Text>
               <Text style={styles.qrDescricao}>
                 Gere um QR Code temporário para apresentar na portaria ou em
                 uma catraca com leitor óptico.
@@ -637,7 +666,20 @@ export default function CarteirinhaScreen() {
 
               {credencialQr && !qrExpirado && (
                 <>
-                  <View style={styles.qrMoldura}>
+                  <View
+                    style={styles.qrMoldura}
+                    accessible
+                    accessibilityRole="image"
+                    accessibilityLabel={`QR Code temporário para acesso na portaria. Válido até ${new Date(
+                      credencialQr.expiraEm
+                    ).toLocaleString('pt-BR', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}`}
+                  >
                     <QRCode
                       value={credencialQr.conteudo}
                       size={216}
@@ -660,7 +702,11 @@ export default function CarteirinhaScreen() {
               )}
 
               {qrExpirado && (
-                <Text style={styles.qrExpirado}>
+                <Text
+                  style={styles.qrExpirado}
+                  accessibilityRole="alert"
+                  accessibilityLiveRegion="assertive"
+                >
                   Este QR Code expirou. Gere um novo para acessar.
                 </Text>
               )}
@@ -669,6 +715,13 @@ export default function CarteirinhaScreen() {
                 style={styles.botaoQr}
                 onPress={gerarQrTemporario}
                 activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  credencialQr && !qrExpirado
+                    ? 'Gerar novo QR Code'
+                    : 'Gerar QR temporário'
+                }
+                accessibilityHint="Gera um código QR temporário alternativo ao NFC para leitura óptica"
               >
                 <Text style={styles.botaoQrTexto}>
                   {credencialQr && !qrExpirado
@@ -677,7 +730,15 @@ export default function CarteirinhaScreen() {
                 </Text>
               </TouchableOpacity>
 
-              {erroQr !== '' && <Text style={styles.erroQr}>{erroQr}</Text>}
+              {erroQr !== '' && (
+                <Text
+                  style={styles.erroQr}
+                  accessibilityRole="alert"
+                  accessibilityLiveRegion="assertive"
+                >
+                  {erroQr}
+                </Text>
+              )}
               <Text style={styles.qrAviso}>
                 Código temporário local; a validação de acesso depende do
                 leitor/servidor da instituição.
@@ -695,6 +756,9 @@ export default function CarteirinhaScreen() {
 
             {/* Bloco de Feedback de Acesso da Catraca */}
             <View
+              accessible
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
               style={[
                 styles.statusCard,
                 autenticando && styles.statusCardAutenticando,
@@ -705,6 +769,8 @@ export default function CarteirinhaScreen() {
             >
               <View style={styles.statusLinha}>
                 <View
+                  importantForAccessibility="no"
+                  accessibilityElementsHidden
                   style={[
                     styles.indicador,
                     autenticando && styles.indicadorAlerta,
@@ -733,14 +799,14 @@ export default function CarteirinhaScreen() {
                     'Identidade confirmada • Aproxime da Catraca'}
                   {status === 'enviando_para_catraca' &&
                     'Aguardando resposta da Catraca...'}
-                  {status === 'liberado' && 'Acesso Liberado'}
-                  {status === 'negado' && 'Acesso Recusado'}
-                  {status === 'sem_resposta' && 'Catraca não respondeu'}
+                  {status === 'liberado' && '✓ Acesso Liberado'}
+                  {status === 'negado' && '✕ Acesso Recusado'}
+                  {status === 'sem_resposta' && '⚠ Catraca não respondeu'}
                 </Text>
                 {(autenticando || enviando) && (
                   <ActivityIndicator
                     size="small"
-                    color={autenticando ? '#D97706' : '#2563EB'}
+                    color={autenticando ? '#B45309' : '#1D4ED8'}
                     style={{ marginLeft: 6 }}
                   />
                 )}
@@ -772,6 +838,25 @@ export default function CarteirinhaScreen() {
                 onPress={ativarDetectorNFC}
                 disabled={autenticando}
                 activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityState={{
+                  disabled: autenticando,
+                  busy: autenticando || enviando,
+                }}
+                accessibilityLabel={
+                  status === 'ocioso'
+                    ? 'Detectar Acesso via NFC'
+                    : status === 'autenticando'
+                    ? 'Verificando biometria ou senha'
+                    : status === 'aguardando_aproximacao'
+                    ? 'Aproxime da Catraca. Toque para cancelar'
+                    : status === 'enviando_para_catraca'
+                    ? 'Validando matrícula na Catraca'
+                    : status === 'liberado'
+                    ? 'Detectar Novo Acesso via NFC'
+                    : 'Tentar Novamente'
+                }
+                accessibilityHint="Solicita biometria ou senha do aparelho e ativa o NFC para aproximação na catraca"
               >
                 <Text style={styles.botaoTexto}>
                   {status === 'ocioso' && '🔒 Detectar Acesso (NFC)'}
@@ -791,6 +876,9 @@ export default function CarteirinhaScreen() {
                   style={styles.botaoManual}
                   onPress={() => enviarCredencialParaCatraca()}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="Enviar matrícula manualmente"
+                  accessibilityHint="Envia a matrícula imediatamente caso a aproximação magnética não responda"
                 >
                   <Text style={styles.botaoManualTexto}>
                     Enviar matrícula agora (fallback sem proximidade magnética)
@@ -803,6 +891,9 @@ export default function CarteirinhaScreen() {
                   style={styles.botaoReset}
                   onPress={reiniciar}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="Reiniciar leitura NFC"
+                  accessibilityHint="Cancela a tentativa atual e retorna ao estado inicial"
                 >
                   <Text style={styles.resetTexto}>Reiniciar</Text>
                 </TouchableOpacity>
@@ -838,19 +929,23 @@ const styles = StyleSheet.create({
   tituloHeader: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#2E7D32',
+    color: '#1B5E20',
     textAlign: 'center',
   },
   botaoSair: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 44,
+    minWidth: 56,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: 8,
     backgroundColor: '#E2E8F0',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   textoSair: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#334155',
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1E293B',
   },
   loadingContainer: {
     flex: 1,
@@ -939,18 +1034,18 @@ const styles = StyleSheet.create({
     color: '#B91C1C',
   },
   textoAlerta: {
-    color: '#B45309',
+    color: '#92400E',
   },
   motivoTexto: {
     fontSize: 12,
-    color: '#DC2626',
+    color: '#991B1B',
     fontWeight: '600',
     marginTop: 6,
     textAlign: 'center',
   },
   horarioTexto: {
-    fontSize: 11,
-    color: '#64748B',
+    fontSize: 12,
+    color: '#475569',
     marginTop: 4,
   },
 
@@ -972,7 +1067,7 @@ const styles = StyleSheet.create({
   qrDescricao: {
     marginTop: 6,
     marginBottom: 14,
-    color: '#64748B',
+    color: '#475569',
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 19,
@@ -1020,10 +1115,10 @@ const styles = StyleSheet.create({
   },
   qrAviso: {
     marginTop: 10,
-    color: '#64748B',
-    fontSize: 11,
+    color: '#475569',
+    fontSize: 12,
     textAlign: 'center',
-    lineHeight: 16,
+    lineHeight: 17,
   },
 
   /* Ações */
@@ -1046,7 +1141,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#2563EB',
   },
   botaoAutenticando: {
-    backgroundColor: '#D97706',
+    backgroundColor: '#B45309',
   },
   botaoEnviando: {
     backgroundColor: '#1D4ED8',
@@ -1063,24 +1158,28 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   botaoManual: {
+    minHeight: 44,
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 10,
     backgroundColor: '#E2E8F0',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   botaoManualTexto: {
-    color: '#334155',
+    color: '#1E293B',
     fontSize: 12,
     fontWeight: '600',
     textAlign: 'center',
   },
   botaoReset: {
-    paddingVertical: 8,
+    minHeight: 44,
+    paddingVertical: 10,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   resetTexto: {
-    color: '#64748B',
+    color: '#475569',
     fontSize: 14,
     fontWeight: '600',
   },
