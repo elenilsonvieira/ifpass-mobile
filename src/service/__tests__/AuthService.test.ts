@@ -1,6 +1,16 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import { api, clearStoredAuthData, login, logout } from '../AuthService';
+import {
+  api,
+  clearStoredAuthData,
+  getApiBaseUrl,
+  login,
+  logout,
+  normalizeApiBaseUrl,
+  resetApiBaseUrl,
+  restoreApiBaseUrl,
+  setApiBaseUrl,
+} from '../AuthService';
 
 jest.mock('axios', () => {
   const instance = {
@@ -39,15 +49,18 @@ const webSessionStorage = {
 
 describe('AuthService', () => {
   let originalPlatform: string;
+  let originalApiBaseUrl: string | undefined;
   let originalWindow: typeof globalThis.window | undefined;
 
   beforeEach(() => {
     originalPlatform = Platform.OS;
+    originalApiBaseUrl = api.defaults.baseURL;
     originalWindow = globalThis.window;
     jest.clearAllMocks();
   });
 
   afterEach(() => {
+    api.defaults.baseURL = originalApiBaseUrl;
     Object.defineProperty(Platform, 'OS', {
       configurable: true,
       value: originalPlatform,
@@ -129,5 +142,37 @@ describe('AuthService', () => {
     expect(webSessionStorage.setItem).not.toHaveBeenCalled();
     expect(SecureStore.getItemAsync).not.toHaveBeenCalled();
     expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  });
+
+  it('normaliza IPs sem esquema e rejeita caminhos fora do host da API', () => {
+    expect(normalizeApiBaseUrl(' 192.168.1.10:5000/ ')).toBe(
+      'http://192.168.1.10:5000'
+    );
+    expect(() => normalizeApiBaseUrl('192.168.1.10:5000/v1')).toThrow(
+      'Informe somente o IP/host e a porta da API, sem caminhos extras.'
+    );
+  });
+
+  it('atualiza e restaura a URL da API no Android', async () => {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValue('http://192.168.1.10:5000');
+
+    await setApiBaseUrl('192.168.1.20:5000');
+    expect(api.defaults.baseURL).toBe('http://192.168.1.20:5000');
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+      'ifpass_api_url',
+      'http://192.168.1.20:5000'
+    );
+
+    await restoreApiBaseUrl();
+    expect(getApiBaseUrl()).toBe('http://192.168.1.10:5000');
+  });
+
+  it('remove a URL salva ao restaurar a configuração padrão', async () => {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
+    await resetApiBaseUrl();
+
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('ifpass_api_url');
+    expect(getApiBaseUrl()).toBe('http://10.0.2.2:5000');
   });
 });

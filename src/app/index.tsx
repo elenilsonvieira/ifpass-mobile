@@ -4,8 +4,6 @@ import { Redirect } from 'expo-router';
 
 import React from 'react';
 import StudentCard from '../components/StudentCard';
-import HceMatriculaCard from '../components/HceMatriculaCard';
-import NfcStatusCard from '../components/NfcStatusCard';
 import { useAuth } from '../context/AuthContext';
 
 export default function HomeScreen() {
@@ -38,8 +36,6 @@ export default function HomeScreen() {
       </View>
 
       <StudentCard {...usuario} />
-      <NfcStatusCard />
-      <HceMatriculaCard matricula={usuario.matricula} />
     </SafeAreaView>
   );
 }

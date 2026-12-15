@@ -4,6 +4,7 @@ import {
   clearStoredAuthData,
   login,
   logout,
+  restoreApiBaseUrl,
   type AuthenticatedUser,
 } from '../service/AuthService';
 
@@ -26,13 +27,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let montado = true;
-    clearStoredAuthData()
-      .catch((error: unknown) => {
+    async function inicializar() {
+      try {
+        await restoreApiBaseUrl();
+      } catch (error) {
+        console.error('Não foi possível restaurar o endereço da API:', error);
+      }
+
+      try {
+        await clearStoredAuthData();
+      } catch (error) {
         console.error('Não foi possível limpar os dados antigos da sessão:', error);
-      })
-      .finally(() => {
+      } finally {
         if (montado) setCarregando(false);
-      });
+      }
+    }
+
+    void inicializar();
 
     return () => {
       montado = false;
