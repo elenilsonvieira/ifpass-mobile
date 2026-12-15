@@ -197,7 +197,6 @@ export default function CarteirinhaScreen() {
       return;
     }
 
-    // Se a Catraca (parada) detectou a aproximação física do celular do usuário enquanto o detector estava ativo
     if (
       msg.type === 'CATRACA_PROXIMITY_TRIGGER' &&
       statusRef.current === 'aguardando_aproximacao' &&
@@ -208,7 +207,6 @@ export default function CarteirinhaScreen() {
       return;
     }
 
-    // Resposta definitiva vinda da Catraca (Liberado ou Recusado)
     if (
       msg.type === 'CATRACA_DECISION' &&
       activeRequestIdRef.current &&
@@ -233,7 +231,6 @@ export default function CarteirinhaScreen() {
     }
   }
 
-  // Carrega dados do estudante (com a matrícula vinda da tela de login)
   useEffect(() => {
     let montado = true;
     function carregarDados() {
@@ -256,7 +253,6 @@ export default function CarteirinhaScreen() {
     };
   }, [usuario]);
 
-  // Inicializa o barramento NFC em tempo real com o 2º celular (Catraca)
   useEffect(() => {
     const bus = new NfcSyncBus('usuario', (msg) => {
       handleMensagemDaCatraca(msg);
