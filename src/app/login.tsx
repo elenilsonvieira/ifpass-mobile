@@ -1,254 +1,365 @@
-import { type ComponentRef, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  AccessibilityInfo,
   Alert,
+  ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
-  StatusBar,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useAuth } from '../context/AuthContext';
+import {
+  getApiBaseUrl,
+  getApiErrorMessage,
+  resetApiBaseUrl,
+  setApiBaseUrl,
+} from '../service/AuthService';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
-export default function Login() {
-  const router = useRouter();
-
-  const [matricula, setMatricula] = useState('20241014040029');
+export default function LoginScreen() {
+  const { entrar } = useAuth();
+  const [matricula, setMatricula] = useState('');
   const [senha, setSenha] = useState('');
-  const [mostrarSenha, setMostrarSenha] = useState(false);
-  const [erroValidacao, setErroValidacao] = useState('');
+  const [senhaVisivel, setSenhaVisivel] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [carregando, setCarregando] = useState(false);
+  const [apiModalVisivel, setApiModalVisivel] = useState(false);
+  const [enderecoApi, setEnderecoApi] = useState(getApiBaseUrl());
+  const [salvandoApi, setSalvandoApi] = useState(false);
 
-  const senhaInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
-
-  function entrar() {
-    if (!matricula.trim() || !senha.trim()) {
-      const mensagem = 'Preencha a matrícula e a senha para continuar.';
-      setErroValidacao(mensagem);
-      AccessibilityInfo.announceForAccessibility(mensagem);
-      Alert.alert('Atenção', mensagem);
+  async function handleLogin() {
+    if (!matricula.trim() || !senha) {
+      setErro('Informe a matrícula e a senha.');
       return;
     }
 
-    setErroValidacao('');
-    router.replace({
-      pathname: '/carteirinha',
-      params: { matricula: matricula.trim() },
-    });
+    setCarregando(true);
+    setErro(null);
+    try {
+      await entrar(matricula.trim(), senha);
+      setMatricula('');
+      setSenha('');
+    } catch (error) {
+      setErro(getApiErrorMessage(error));
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  async function salvarEnderecoApi() {
+    setSalvandoApi(true);
+    try {
+      await setApiBaseUrl(enderecoApi);
+      setEnderecoApi(getApiBaseUrl());
+      setApiModalVisivel(false);
+      setErro(null);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Não foi possível salvar o endereço da API.';
+      Alert.alert('Endereço inválido', message);
+    } finally {
+      setSalvandoApi(false);
+    }
+  }
+
+  async function usarApiPadrao() {
+    setSalvandoApi(true);
+    try {
+      await resetApiBaseUrl();
+      setEnderecoApi(getApiBaseUrl());
+      setApiModalVisivel(false);
+      setErro(null);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Não foi possível restaurar a API padrão.';
+      Alert.alert('Não foi possível alterar a API', message);
+    } finally {
+      setSalvandoApi(false);
+    }
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <View style={styles.header}>
-          <Text style={styles.marca} accessibilityRole="header">
-            IFPASS
-          </Text>
-          <Text style={styles.titulo} accessibilityRole="header">
-            Bem-vindo!
-          </Text>
-          <Text style={styles.subtitulo}>
-            Acesse sua carteirinha digital para entrar no campus
-          </Text>
-        </View>
-
-        <View style={styles.formulario}>
-          <Text style={styles.label} nativeID="label-matricula">
-            Matrícula
-          </Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Digite sua matrícula"
-            placeholderTextColor="#64748B"
-            value={matricula}
-            onChangeText={(texto) => {
-              setMatricula(texto);
-              if (erroValidacao) setErroValidacao('');
-            }}
-            keyboardType="numeric"
-            autoCapitalize="none"
-            returnKeyType="next"
-            onSubmitEditing={() => senhaInputRef.current?.focus()}
-            accessibilityLabel="Matrícula"
-            accessibilityHint="Digite os números da sua matrícula estudantil"
-            accessibilityLabelledBy="label-matricula"
-          />
-
-          <Text style={styles.label} nativeID="label-senha">
-            Senha
-          </Text>
-          <View style={styles.senhaContainer}>
-            <TextInput
-              ref={senhaInputRef}
-              style={styles.inputSenha}
-              placeholder="Digite sua senha"
-              placeholderTextColor="#64748B"
-              value={senha}
-              onChangeText={(texto) => {
-                setSenha(texto);
-                if (erroValidacao) setErroValidacao('');
-              }}
-              secureTextEntry={!mostrarSenha}
-              returnKeyType="done"
-              onSubmitEditing={entrar}
-              accessibilityLabel="Senha"
-              accessibilityHint="Digite sua senha de acesso"
-              accessibilityLabelledBy="label-senha"
-            />
-            <TouchableOpacity
-              style={styles.botaoMostrarSenha}
-              onPress={() => setMostrarSenha((prev) => !prev)}
-              accessibilityRole="button"
-              accessibilityLabel={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
-              accessibilityHint="Alterna a visibilidade dos caracteres da senha"
-              accessibilityState={{ selected: mostrarSenha }}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-              <Text style={styles.textoMostrarSenha}>
-                {mostrarSenha ? 'Ocultar' : 'Mostrar'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {erroValidacao !== '' && (
-            <View
-              style={styles.erroBox}
-              accessibilityRole="alert"
-              accessibilityLiveRegion="assertive"
-            >
-              <Text style={styles.erroTexto}>{erroValidacao}</Text>
-            </View>
-          )}
-
-          <TouchableOpacity
-            style={styles.botao}
-            onPress={entrar}
-            activeOpacity={0.8}
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <View style={styles.card}>
+        <View style={styles.tituloLinha}>
+          <Text style={styles.titulo}>IFPASS</Text>
+          <Pressable
+            style={styles.botaoApi}
+            onPress={() => setApiModalVisivel(true)}
             accessibilityRole="button"
-            accessibilityLabel="Entrar"
-            accessibilityHint="Valida matrícula e senha para abrir sua carteirinha digital"
+            accessibilityLabel="Configurar endereço da API"
           >
-            <Text style={styles.botaoTexto}>Entrar</Text>
-          </TouchableOpacity>
+            <Text style={styles.botaoApiTexto}>API</Text>
+          </Pressable>
         </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        <Text style={styles.subtitulo}>Acesse sua carteirinha</Text>
+
+        <Text style={styles.label}>Matrícula</Text>
+        <TextInput
+          value={matricula}
+          onChangeText={setMatricula}
+          placeholder="Digite sua matrícula"
+          autoCapitalize="none"
+          keyboardType="number-pad"
+          editable={!carregando}
+          style={styles.input}
+        />
+
+        <Text style={styles.label}>Senha</Text>
+        <View style={styles.inputSenha}>
+          <TextInput
+            value={senha}
+            onChangeText={setSenha}
+            placeholder="Digite sua senha"
+            secureTextEntry={!senhaVisivel}
+            editable={!carregando}
+            style={styles.inputSenhaTexto}
+          />
+          <Pressable
+            onPress={() => setSenhaVisivel((visivel) => !visivel)}
+            disabled={carregando}
+            style={styles.botaoMostrarSenha}
+            accessibilityRole="button"
+            accessibilityLabel={senhaVisivel ? 'Ocultar senha' : 'Mostrar senha'}
+          >
+            <MaterialCommunityIcons
+              name={senhaVisivel ? 'eye-off' : 'eye'}
+              size={22}
+              color="#64748B"
+            />
+          </Pressable>
+        </View>
+
+        {erro ? <Text style={styles.erro} accessibilityRole="alert">{erro}</Text> : null}
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.botao,
+            (carregando || pressed) && styles.botaoDesabilitado,
+          ]}
+          onPress={handleLogin}
+          disabled={carregando}
+        >
+          {carregando ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.botaoTexto}>Entrar</Text>
+          )}
+        </Pressable>
+      </View>
+
+      <Modal
+        visible={apiModalVisivel}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setApiModalVisivel(false)}
+      >
+        <View style={styles.modalFundo}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitulo}>Endereço da API</Text>
+            <Text style={styles.modalDescricao}>
+              Informe o IP e a porta do computador que executa a API. O celular e o computador
+              precisam estar na mesma rede Wi-Fi, e a API deve aceitar conexões pela rede local.
+            </Text>
+            <TextInput
+              value={enderecoApi}
+              onChangeText={setEnderecoApi}
+              placeholder="192.168.1.10:5000"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              editable={!salvandoApi}
+              style={styles.input}
+              accessibilityLabel="IP e porta da API"
+            />
+            <View style={styles.modalAcoes}>
+              <Pressable
+                onPress={() => setApiModalVisivel(false)}
+                disabled={salvandoApi}
+                style={styles.botaoSecundario}
+              >
+                <Text style={styles.botaoSecundarioTexto}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void usarApiPadrao()}
+                disabled={salvandoApi}
+                style={styles.botaoSecundario}
+              >
+                <Text style={styles.botaoSecundarioTexto}>Padrão</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void salvarEnderecoApi()}
+                disabled={salvandoApi}
+                style={styles.botaoSalvar}
+              >
+                {salvandoApi ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.botaoSalvarTexto}>Salvar</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#F4F6F8',
-  },
   container: {
     flex: 1,
     justifyContent: 'center',
-    padding: 24,
+    backgroundColor: '#F4F6F8',
+    padding: 20,
   },
-  header: {
-    marginBottom: 32,
-  },
-  marca: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#1B5E20',
-    letterSpacing: 1,
-    marginBottom: 6,
-  },
-  titulo: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#0F172A',
-  },
-  subtitulo: {
-    fontSize: 14,
-    color: '#475569',
-    marginTop: 6,
-  },
-  formulario: {
-    width: '100%',
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1E293B',
-    marginBottom: 8,
-  },
-  input: {
-    minHeight: 50,
+  card: {
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#94A3B8',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: '#0F172A',
-    marginBottom: 20,
+    borderRadius: 16,
+    padding: 20,
   },
-  senhaContainer: {
+  tituloLinha: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 50,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#94A3B8',
-    borderRadius: 10,
-    marginBottom: 20,
-  },
-  inputSenha: {
-    flex: 1,
-    minHeight: 50,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: '#0F172A',
-  },
-  botaoMostrarSenha: {
-    minHeight: 48,
-    minWidth: 68,
-    paddingHorizontal: 12,
     justifyContent: 'center',
-    alignItems: 'center',
   },
-  textoMostrarSenha: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1B5E20',
+  titulo: {
+    fontSize: 30,
+    fontWeight: '800',
+    color: '#2E7D32',
+    textAlign: 'center',
   },
-  erroBox: {
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#F87171',
+  botaoApi: {
+    position: 'absolute',
+    right: 0,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
     borderRadius: 8,
-    padding: 10,
-    marginBottom: 14,
+    backgroundColor: '#F1F5F9',
   },
-  erroTexto: {
-    color: '#991B1B',
-    fontSize: 13,
+  botaoApiTexto: {
+    color: '#64748B',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  subtitulo: {
+    marginTop: 6,
+    marginBottom: 24,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  label: {
+    marginBottom: 6,
+    color: '#334155',
     fontWeight: '600',
   },
-  botao: {
-    minHeight: 52,
-    backgroundColor: '#1B5E20',
-    padding: 16,
+  input: {
+    height: 48,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
     borderRadius: 10,
+    paddingHorizontal: 12,
+    marginBottom: 16,
+    backgroundColor: '#FFFFFF',
+  },
+  inputSenha: {
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingLeft: 12,
+    paddingRight: 4,
+    marginBottom: 16,
+    backgroundColor: '#FFFFFF',
+  },
+  inputSenhaTexto: {
+    flex: 1,
+    height: '100%',
+    paddingHorizontal: 0,
+    color: '#1E293B',
+  },
+  botaoMostrarSenha: {
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 6,
+  },
+  erro: {
+    color: '#B91C1C',
+    marginBottom: 12,
+  },
+  botao: {
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: '#2E7D32',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botaoDesabilitado: {
+    opacity: 0.7,
   },
   botaoTexto: {
     color: '#FFFFFF',
+    fontWeight: '700',
     fontSize: 16,
+  },
+  modalFundo: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 20,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+  },
+  modalCard: {
+    padding: 20,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+  },
+  modalTitulo: {
+    marginBottom: 8,
+    color: '#1E293B',
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  modalDescricao: {
+    marginBottom: 16,
+    color: '#64748B',
+    lineHeight: 20,
+  },
+  modalAcoes: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  botaoSecundario: {
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+  },
+  botaoSecundarioTexto: {
+    color: '#475569',
+    fontWeight: '600',
+  },
+  botaoSalvar: {
+    minWidth: 72,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: '#2E7D32',
+  },
+  botaoSalvarTexto: {
+    color: '#FFFFFF',
     fontWeight: '700',
   },
 });

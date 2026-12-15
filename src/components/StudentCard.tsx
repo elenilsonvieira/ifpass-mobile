@@ -15,63 +15,59 @@ export default function StudentCard({
   curso,
   matricula,
   situacaoAtiva,
+  tipo,
 }: Estudante) {
+  const corSituacao =
+    situacaoAtiva === undefined ? '#64748B' : situacaoAtiva ? '#1E8E3E' : '#D93025';
   const temFotoValida =
     typeof fotoUrl === 'string' &&
     (fotoUrl.startsWith('http://') ||
       fotoUrl.startsWith('https://') ||
       fotoUrl.startsWith('data:'));
 
-  const instituicaoTexto = 'Instituto Federal da Paraíba (IFPB) - Campus Guarabira';
-  const situacaoTexto = situacaoAtiva ? 'Ativa' : 'Inativa';
-
   return (
-    <View
-      style={styles.card}
-      accessible
-      accessibilityRole="summary"
-      accessibilityLabel={`Carteirinha Estudantil IFPASS. Situação ${situacaoTexto}. Nome: ${nome}. Matrícula: ${matricula}. Curso: ${curso}. Instituição: ${instituicaoTexto}.`}
-    >
+    <View style={styles.card}>
       <View style={styles.cardHeader}>
         <Text style={styles.instituicao}>IFPASS • Identificação Estudantil</Text>
         <View
           style={[
             styles.badge,
-            { backgroundColor: situacaoAtiva ? '#DCFCE7' : '#FEE2E2' },
+            {
+              backgroundColor:
+                situacaoAtiva === undefined
+                  ? '#F1F5F9'
+                  : situacaoAtiva
+                    ? '#E6F4EA'
+                    : '#FCE8E6',
+            },
           ]}
         >
           <View
-            importantForAccessibility="no"
-            accessibilityElementsHidden
             style={[
               styles.dot,
-              { backgroundColor: situacaoAtiva ? '#166534' : '#991B1B' },
+              { backgroundColor: corSituacao },
             ]}
           />
           <Text
             style={[
               styles.badgeText,
-              { color: situacaoAtiva ? '#166534' : '#991B1B' },
+              { color: corSituacao },
             ]}
           >
-            {situacaoAtiva ? 'ATIVA' : 'INATIVA'}
+            {situacaoAtiva === undefined
+              ? 'AUTENTICADO'
+              : situacaoAtiva
+                ? 'ATIVA'
+                : 'INATIVA'}
           </Text>
         </View>
       </View>
 
       <View style={styles.perfilRow}>
         {temFotoValida ? (
-          <Image
-            source={{ uri: fotoUrl }}
-            style={styles.foto}
-            accessibilityLabel={`Foto de ${nome}`}
-          />
+          <Image source={{ uri: fotoUrl }} style={styles.foto} />
         ) : (
-          <View
-            style={styles.avatarPlaceholder}
-            importantForAccessibility="no-hide-descendants"
-            accessibilityElementsHidden
-          >
+          <View style={styles.avatarPlaceholder}>
             <Text style={styles.avatarIniciais}>{obterIniciais(nome)}</Text>
           </View>
         )}
@@ -88,13 +84,19 @@ export default function StudentCard({
       <View style={styles.divisor} />
 
       <View style={styles.footerInfo}>
-        <View style={{ marginBottom: 8 }}>
-          <Text style={styles.label}>Curso</Text>
-          <Text style={styles.valorCurso}>{curso}</Text>
-        </View>
+        {(curso || tipo) && (
+          <View style={{ marginBottom: 8 }}>
+            <Text style={styles.label}>{curso ? 'Curso' : 'Vínculo'}</Text>
+            <Text style={styles.valorCurso}>
+              {curso || (tipo === 'aluno' ? 'Aluno' : 'Servidor')}
+            </Text>
+          </View>
+        )}
         <View>
           <Text style={styles.label}>Instituição</Text>
-          <Text style={styles.valorInstituicao}>{instituicaoTexto}</Text>
+          <Text style={styles.valorInstituicao}>
+            Instituto Federal da Paraíba (IFPB) - Campus Guarabira
+          </Text>
         </View>
       </View>
     </View>
@@ -108,7 +110,7 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 12,
     borderTopWidth: 5,
-    borderTopColor: '#1B5E20',
+    borderTopColor: '#2E7D32',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
@@ -120,19 +122,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 14,
-    gap: 8,
   },
   instituicao: {
-    flex: 1,
     fontSize: 13,
     fontWeight: '700',
-    color: '#1B5E20',
+    color: '#2E7D32',
   },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 3,
     borderRadius: 10,
   },
   dot: {
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     marginRight: 5,
   },
   badgeText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: 'bold',
   },
   perfilRow: {
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#E6F4EA',
     borderWidth: 1,
-    borderColor: '#A5D6A7',
+    borderColor: '#C8E6C9',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
@@ -170,22 +170,22 @@ const styles = StyleSheet.create({
   avatarIniciais: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#1B5E20',
+    color: '#2E7D32',
   },
   infoCol: {
     flex: 1,
   },
   label: {
-    fontSize: 11,
-    color: '#475569',
+    fontSize: 10,
+    color: '#666',
     textTransform: 'uppercase',
-    fontWeight: '700',
-    marginBottom: 2,
+    fontWeight: '600',
+    marginBottom: 1,
   },
   valorNome: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#0F172A',
+    color: '#111',
     marginBottom: 8,
   },
   valorMatricula: {
@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
   },
   divisor: {
     height: 1,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: '#EEEEEE',
     marginVertical: 12,
   },
   footerInfo: {
@@ -204,11 +204,11 @@ const styles = StyleSheet.create({
   valorCurso: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#0F172A',
+    color: '#222',
   },
   valorInstituicao: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#334155',
+    color: '#475569',
   },
 });
