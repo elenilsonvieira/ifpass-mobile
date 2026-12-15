@@ -1,10 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AudioPlayer } from 'expo-audio';
 import {
-  AccessibilityInfo,
   ActivityIndicator,
-  Alert,
-  Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -14,23 +11,18 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Magnetometer } from 'expo-sensors';
-import * as LocalAuthentication from 'expo-local-authentication';
 
-import StudentCard from '../components/StudentCard';
+import HceMatriculaCard from '../components/HceMatriculaCard';
+import NfcStatusCard from '../components/NfcStatusCard';
 import { Estudante } from '../types/Estudante';
 import { buscarDadosEstudante } from '../service/VisualizarDadosEstudante';
 import { NfcSyncBus, type MensagemNFC } from '../service/nfcSync';
-import {
-  iniciarEmulacaoCartaoHce,
-  isHceNativoDisponivel,
-  pararEmulacaoCartaoHce,
-} from '../service/hceService';
+import { useAuth } from '../context/AuthContext';
 
 type StatusAcesso =
   | 'ocioso'
-  | 'autenticando'
   | 'aguardando_aproximacao'
   | 'enviando_para_catraca'
   | 'liberado'
@@ -39,20 +31,20 @@ type StatusAcesso =
 
 const INSTITUICAO_PADRAO =
   'Instituto Federal da Paraíba (IFPB) - Campus Guarabira';
-
 const LIMIAR_PROXIMIDADE_MAGNETICA_UT = 18;
 const LEITURAS_CONSECUTIVAS_NECESSARIAS = 2;
 
 export default function CarteirinhaScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ matricula?: string }>();
+  const { usuario } = useAuth();
 
   const [estudante, setEstudante] = useState<Estudante | null>(null);
   const [carregando, setCarregando] = useState<boolean>(true);
   const [status, setStatus] = useState<StatusAcesso>('ocioso');
   const [motivoNegado, setMotivoNegado] = useState<string>('');
   const [horarioResposta, setHorarioResposta] = useState<string>('');
-  const [hceDisponivel] = useState<boolean>(() => isHceNativoDisponivel());
+  const [catracaOnline, setCatracaOnline] = useState<boolean>(false);
+  const [campoDeltaUt, setCampoDeltaUt] = useState<number>(0);
 
   const playerRef = useRef<AudioPlayer | null>(null);
   const syncBusRef = useRef<NfcSyncBus | null>(null);
@@ -63,6 +55,7 @@ export default function CarteirinhaScreen() {
   const estudanteRef = useRef<Estudante | null>(null);
   const statusRef = useRef<StatusAcesso>('ocioso');
   const activeRequestIdRef = useRef<string | null>(null);
+  const lastCatracaSeenRef = useRef<number>(0);
   const retryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const armedRetryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timeoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -75,19 +68,6 @@ export default function CarteirinhaScreen() {
   function atualizarStatus(novo: StatusAcesso) {
     statusRef.current = novo;
     setStatus(novo);
-
-    const anuncios: Partial<Record<StatusAcesso, string>> = {
-      aguardando_aproximacao:
-        'Identidade confirmada. Aproxime o celular da catraca.',
-      enviando_para_catraca: 'Aguardando resposta da catraca.',
-      liberado: 'Acesso liberado pela catraca.',
-      negado: 'Acesso recusado pela catraca.',
-      sem_resposta: 'Catraca não respondeu. Tente novamente.',
-    };
-    const mensagem = anuncios[novo];
-    if (mensagem) {
-      AccessibilityInfo.announceForAccessibility(mensagem);
-    }
   }
 
   function pararSensorProximidade() {
@@ -96,6 +76,7 @@ export default function CarteirinhaScreen() {
     amostrasBaseRef.current = [];
     baseMagRef.current = null;
     picosConsecutivosRef.current = 0;
+    setCampoDeltaUt(0);
   }
 
   function limparTimersRede() {
@@ -169,7 +150,7 @@ export default function CarteirinhaScreen() {
     const credencial = {
       nome: alunoAtual.nome,
       matricula: alunoAtual.matricula,
-      curso: alunoAtual.curso,
+      curso: alunoAtual.curso ?? 'Não informado',
       instituicao: INSTITUICAO_PADRAO,
     };
 
@@ -201,6 +182,8 @@ export default function CarteirinhaScreen() {
 
   async function handleMensagemDaCatraca(msg: MensagemNFC) {
     if (msg.type === 'CATRACA_HEARTBEAT') {
+      lastCatracaSeenRef.current = Date.now();
+      setCatracaOnline(true);
       return;
     }
 
@@ -225,22 +208,16 @@ export default function CarteirinhaScreen() {
       return;
     }
 
-    // Resposta definitiva vinda da Catraca / API (Liberado ou Recusado)
-    const mesmoRequest =
-      Boolean(activeRequestIdRef.current) &&
+    // Resposta definitiva vinda da Catraca (Liberado ou Recusado)
+    if (
       msg.type === 'CATRACA_DECISION' &&
-      msg.requestId === activeRequestIdRef.current;
-    const mesmaMatriculaAguardando =
-      msg.type === 'CATRACA_DECISION' &&
-      (statusRef.current === 'aguardando_aproximacao' ||
-        statusRef.current === 'enviando_para_catraca') &&
-      Boolean(estudanteRef.current?.matricula) &&
-      msg.matricula === estudanteRef.current?.matricula;
-
-    if (msg.type === 'CATRACA_DECISION' && (mesmoRequest || mesmaMatriculaAguardando)) {
+      activeRequestIdRef.current &&
+      msg.requestId === activeRequestIdRef.current
+    ) {
+      lastCatracaSeenRef.current = Date.now();
+      setCatracaOnline(true);
       pararSensorProximidade();
       limparTimersRede();
-      await pararEmulacaoCartaoHce();
       activeRequestIdRef.current = null;
       setHorarioResposta(msg.horario || new Date().toLocaleTimeString('pt-BR'));
 
@@ -258,21 +235,26 @@ export default function CarteirinhaScreen() {
 
   // Carrega dados do estudante (com a matrícula vinda da tela de login)
   useEffect(() => {
-    async function carregarDados() {
+    let montado = true;
+    function carregarDados() {
       try {
-        const matriculaParam =
-          typeof params.matricula === 'string' ? params.matricula : undefined;
-        const dados = await buscarDadosEstudante(matriculaParam);
-        setEstudante(dados);
-        estudanteRef.current = dados;
+        const dados = buscarDadosEstudante(usuario);
+        if (montado) {
+          setEstudante(dados);
+          estudanteRef.current = dados;
+        }
       } catch (error) {
         console.error('Erro ao buscar dados do estudante:', error);
       } finally {
-        setCarregando(false);
+        if (montado) setCarregando(false);
       }
     }
     carregarDados();
-  }, [params.matricula]);
+
+    return () => {
+      montado = false;
+    };
+  }, [usuario]);
 
   // Inicializa o barramento NFC em tempo real com o 2º celular (Catraca)
   useEffect(() => {
@@ -288,6 +270,9 @@ export default function CarteirinhaScreen() {
 
     const checkCatraca = setInterval(() => {
       bus.publish({ type: 'ALUNO_PING' });
+      if (Date.now() - lastCatracaSeenRef.current > 8000) {
+        setCatracaOnline(false);
+      }
     }, 3500);
 
     return () => {
@@ -295,74 +280,12 @@ export default function CarteirinhaScreen() {
       clearInterval(checkCatraca);
       pararSensorProximidade();
       limparTimersRede();
-      pararEmulacaoCartaoHce();
       bus.publish({ type: 'NFC_DISARMED' });
       bus.stop();
       playerRef.current?.release();
       playerRef.current = null;
     };
   }, []);
-
-  async function autenticarDispositivo(): Promise<boolean> {
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-        return window.confirm(
-          'IFPass: Confirme sua identidade para liberar a carteirinha NFC.'
-        );
-      }
-      return true;
-    }
-
-    try {
-      const nivelSeguranca = await LocalAuthentication.getEnrolledLevelAsync();
-
-      if (nivelSeguranca === LocalAuthentication.SecurityLevel.NONE) {
-        Alert.alert(
-          'Segurança necessária',
-          'Cadastre uma biometria (Face ID / Digital) ou senha de desbloqueio no seu celular para usar a carteirinha NFC.'
-        );
-        return false;
-      }
-
-      const resultado = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Confirme para liberar a carteirinha NFC',
-        promptSubtitle: 'IFPass • Carteira Digital',
-        promptDescription:
-          'Use sua biometria ou senha do celular para enviar sua matrícula à catraca',
-        cancelLabel: 'Cancelar',
-        fallbackLabel: 'Usar senha do celular',
-        disableDeviceFallback: false,
-      });
-
-      if (resultado.success) {
-        try {
-          const Haptics = await import('expo-haptics');
-          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        } catch {}
-        return true;
-      }
-
-      if (
-        resultado.error !== 'user_cancel' &&
-        resultado.error !== 'app_cancel' &&
-        resultado.error !== 'system_cancel'
-      ) {
-        Alert.alert(
-          'Autenticação não concluída',
-          'Não foi possível validar sua biometria ou senha do celular. Tente novamente.'
-        );
-      }
-
-      return false;
-    } catch (error) {
-      console.warn('Erro na autenticação local:', error);
-      Alert.alert(
-        'Erro de autenticação',
-        'Não foi possível abrir a verificação de biometria/senha do aparelho.'
-      );
-      return false;
-    }
-  }
 
   /* =========================================================================
    * ATIVAR DETECTOR NFC (DIRETO NA TELA DA CARTEIRINHA):
@@ -373,10 +296,6 @@ export default function CarteirinhaScreen() {
    * ========================================================================= */
 
   async function ativarDetectorNFC() {
-    if (statusRef.current === 'autenticando') {
-      return;
-    }
-
     if (
       statusRef.current === 'aguardando_aproximacao' ||
       statusRef.current === 'enviando_para_catraca'
@@ -392,81 +311,19 @@ export default function CarteirinhaScreen() {
     limparTimersRede();
     setMotivoNegado('');
     setHorarioResposta('');
-    atualizarStatus('autenticando');
-
-    const autenticado = await autenticarDispositivo();
-    if (!autenticado) {
-      atualizarStatus('ocioso');
-      return;
-    }
+    atualizarStatus('aguardando_aproximacao');
 
     const requestId = `nfc_${Date.now()}_${Math.random()
       .toString(36)
       .substring(2, 6)}`;
     activeRequestIdRef.current = requestId;
-    atualizarStatus('aguardando_aproximacao');
 
-    const credencialAtual = {
+    const credencial = {
       nome: alunoAtual.nome,
       matricula: alunoAtual.matricula,
-      curso: alunoAtual.curso,
+      curso: alunoAtual.curso ?? 'Não informado',
       instituicao: INSTITUICAO_PADRAO,
     };
-
-    // 1. Modo Hardware Real (Android HCE): transforma o celular em cartão NFC Type 4
-    //    legível diretamente pelo módulo PN532 da catraca física.
-    if (hceDisponivel) {
-      const emulando = await iniciarEmulacaoCartaoHce(credencialAtual, {
-        onConectado: () => {
-          Vibration.vibrate(40);
-        },
-        onLidoPeloLeitor: () => {
-          if (statusRef.current !== 'aguardando_aproximacao') return;
-          pararSensorProximidade();
-          limparTimersRede();
-          Vibration.vibrate(60);
-          atualizarStatus('enviando_para_catraca');
-
-          timeoutTimerRef.current = setTimeout(async () => {
-            if (activeRequestIdRef.current === requestId) {
-              limparTimersRede();
-              activeRequestIdRef.current = null;
-              await pararEmulacaoCartaoHce();
-              atualizarStatus('sem_resposta');
-            }
-          }, 12000);
-        },
-        onRespostaEscrita: async (conteudoBruto: string) => {
-          try {
-            const parsed = JSON.parse(conteudoBruto);
-            if (parsed?.app === 'IFPASS_RES') {
-              pararSensorProximidade();
-              limparTimersRede();
-              activeRequestIdRef.current = null;
-              await pararEmulacaoCartaoHce();
-              setHorarioResposta(
-                parsed.horario || new Date().toLocaleTimeString('pt-BR')
-              );
-              if (parsed.resultado === 'liberado') {
-                setMotivoNegado('');
-                atualizarStatus('liberado');
-                await dispararFeedback(true);
-              } else {
-                setMotivoNegado(parsed.motivo || 'Entrada recusada pela catraca');
-                atualizarStatus('negado');
-                await dispararFeedback(false);
-              }
-            }
-          } catch {}
-        },
-      });
-      if (emulando) {
-        // Com HCE nativo ativo, o módulo PN532 lê a tag NFC Type 4 diretamente do chip Android
-        return;
-      }
-    }
-
-    // 2. Fallback para Expo Go / Simulador de Catraca (quando HCE nativo não está disponível)
     const transmitirSinalArmado = () => {
       if (
         activeRequestIdRef.current !== requestId ||
@@ -478,7 +335,7 @@ export default function CarteirinhaScreen() {
       syncBusRef.current?.publish({
         type: 'NFC_ARMED',
         requestId,
-        aluno: credencialAtual,
+        aluno: credencial,
       });
     };
 
@@ -508,6 +365,7 @@ export default function CarteirinhaScreen() {
         }
 
         const delta = Math.abs(mag - baseMagRef.current);
+        setCampoDeltaUt(delta);
 
         if (delta >= LIMIAR_PROXIMIDADE_MAGNETICA_UT) {
           picosConsecutivosRef.current += 1;
@@ -533,7 +391,6 @@ export default function CarteirinhaScreen() {
   function reiniciar() {
     pararSensorProximidade();
     limparTimersRede();
-    pararEmulacaoCartaoHce();
     activeRequestIdRef.current = null;
     setMotivoNegado('');
     setHorarioResposta('');
@@ -546,7 +403,6 @@ export default function CarteirinhaScreen() {
     router.replace('/login');
   }
 
-  const autenticando = status === 'autenticando';
   const detectorAtivo = status === 'aguardando_aproximacao';
   const enviando = status === 'enviando_para_catraca';
 
@@ -556,47 +412,35 @@ export default function CarteirinhaScreen() {
       <ScrollView contentContainerStyle={styles.container}>
         {/* Cabeçalho */}
         <View style={styles.headerRow}>
-          <View style={{ width: 56 }} />
-          <Text style={styles.tituloHeader} accessibilityRole="header">
-            IFPASS
-          </Text>
-          <TouchableOpacity
-            onPress={sair}
-            style={styles.botaoSair}
-            accessibilityRole="button"
-            accessibilityLabel="Sair"
-            accessibilityHint="Encerra a sessão da carteirinha e retorna para o login"
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          >
+          <View style={{ width: 52 }} />
+          <Text style={styles.tituloHeader}>IFPASS</Text>
+          <TouchableOpacity onPress={sair} style={styles.botaoSair}>
             <Text style={styles.textoSair}>Sair</Text>
           </TouchableOpacity>
         </View>
 
         {carregando ? (
-          <View
-            style={styles.loadingContainer}
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityLabel="Carregando dados da carteirinha"
-          >
-            <ActivityIndicator size="large" color="#1B5E20" />
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color="#2E7D32" />
             <Text style={styles.loadingText}>
               Carregando dados da carteirinha...
             </Text>
           </View>
         ) : estudante ? (
           <>
-            {/* Carteirinha Estudantil */}
-            <StudentCard {...estudante} />
+            {/* Status do Sensor NFC + Conexão com a Catraca */}
+            <NfcStatusCard
+              catracaOnline={catracaOnline}
+              detectorAtivo={detectorAtivo}
+              campoDeltaUt={campoDeltaUt}
+            />
+
+            <HceMatriculaCard matricula={estudante.matricula} />
 
             {/* Bloco de Feedback de Acesso da Catraca */}
             <View
-              accessible
-              accessibilityRole="alert"
-              accessibilityLiveRegion="polite"
               style={[
                 styles.statusCard,
-                autenticando && styles.statusCardAutenticando,
                 status === 'aguardando_aproximacao' && styles.statusCardAtivo,
                 status === 'liberado' && styles.statusCardLiberado,
                 status === 'negado' && styles.statusCardNegado,
@@ -604,11 +448,8 @@ export default function CarteirinhaScreen() {
             >
               <View style={styles.statusLinha}>
                 <View
-                  importantForAccessibility="no"
-                  accessibilityElementsHidden
                   style={[
                     styles.indicador,
-                    autenticando && styles.indicadorAlerta,
                     detectorAtivo && styles.indicadorAtivo,
                     enviando && styles.indicadorEnviando,
                     status === 'liberado' && styles.indicadorLiberado,
@@ -619,7 +460,6 @@ export default function CarteirinhaScreen() {
                 <Text
                   style={[
                     styles.statusTexto,
-                    autenticando && styles.textoAlerta,
                     detectorAtivo && styles.textoAzul,
                     enviando && styles.textoAzul,
                     status === 'liberado' && styles.textoVerde,
@@ -627,21 +467,19 @@ export default function CarteirinhaScreen() {
                     status === 'sem_resposta' && styles.textoAlerta,
                   ]}
                 >
-                  {status === 'ocioso' && 'Protegido por biometria / senha'}
-                  {status === 'autenticando' &&
-                    'Confirmando biometria / senha...'}
+                  {status === 'ocioso' && 'Pronto para detectar a catraca'}
                   {status === 'aguardando_aproximacao' &&
                     'Identidade confirmada • Aproxime da Catraca'}
                   {status === 'enviando_para_catraca' &&
                     'Aguardando resposta da Catraca...'}
-                  {status === 'liberado' && '✓ Acesso Liberado'}
-                  {status === 'negado' && '✕ Acesso Recusado'}
-                  {status === 'sem_resposta' && '⚠ Catraca não respondeu'}
+                  {status === 'liberado' && 'Acesso Liberado'}
+                  {status === 'negado' && 'Acesso Recusado'}
+                  {status === 'sem_resposta' && 'Catraca não respondeu'}
                 </Text>
-                {(autenticando || enviando) && (
+                {enviando && (
                   <ActivityIndicator
                     size="small"
-                    color={autenticando ? '#B45309' : '#1D4ED8'}
+                    color="#2563EB"
                     style={{ marginLeft: 6 }}
                   />
                 )}
@@ -664,43 +502,21 @@ export default function CarteirinhaScreen() {
               <TouchableOpacity
                 style={[
                   styles.botaoPrincipal,
-                  autenticando && styles.botaoAutenticando,
                   detectorAtivo && styles.botaoAtivo,
                   enviando && styles.botaoEnviando,
                   status === 'liberado' && styles.botaoLiberado,
                   status === 'negado' && styles.botaoNegado,
                 ]}
                 onPress={ativarDetectorNFC}
-                disabled={autenticando}
                 activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityState={{
-                  disabled: autenticando,
-                  busy: autenticando || enviando,
-                }}
-                accessibilityLabel={
-                  status === 'ocioso'
-                    ? 'Detectar Acesso via NFC'
-                    : status === 'autenticando'
-                    ? 'Verificando biometria ou senha'
-                    : status === 'aguardando_aproximacao'
-                    ? 'Aproxime da Catraca. Toque para cancelar'
-                    : status === 'enviando_para_catraca'
-                    ? 'Validando matrícula na Catraca'
-                    : status === 'liberado'
-                    ? 'Detectar Novo Acesso via NFC'
-                    : 'Tentar Novamente'
-                }
-                accessibilityHint="Solicita biometria ou senha do aparelho e ativa o NFC para aproximação na catraca"
               >
                 <Text style={styles.botaoTexto}>
-                  {status === 'ocioso' && '🔒 Detectar Acesso (NFC)'}
-                  {status === 'autenticando' && 'Verificando biometria / senha...'}
+                  {status === 'ocioso' && 'Detectar Acesso (NFC)'}
                   {status === 'aguardando_aproximacao' &&
                     'Aproxime da Catraca... (Cancelar)'}
                   {status === 'enviando_para_catraca' &&
                     'Validando matrícula na Catraca...'}
-                  {status === 'liberado' && '🔒 Detectar Novo Acesso'}
+                  {status === 'liberado' && 'Detectar Novo Acesso'}
                   {status === 'negado' && 'Tentar Novamente'}
                   {status === 'sem_resposta' && 'Tentar Novamente'}
                 </Text>
@@ -711,9 +527,6 @@ export default function CarteirinhaScreen() {
                   style={styles.botaoManual}
                   onPress={() => enviarCredencialParaCatraca()}
                   activeOpacity={0.7}
-                  accessibilityRole="button"
-                  accessibilityLabel="Enviar matrícula manualmente"
-                  accessibilityHint="Envia a matrícula imediatamente caso a aproximação magnética não responda"
                 >
                   <Text style={styles.botaoManualTexto}>
                     Enviar matrícula agora (fallback sem proximidade magnética)
@@ -726,9 +539,6 @@ export default function CarteirinhaScreen() {
                   style={styles.botaoReset}
                   onPress={reiniciar}
                   activeOpacity={0.7}
-                  accessibilityRole="button"
-                  accessibilityLabel="Reiniciar leitura NFC"
-                  accessibilityHint="Cancela a tentativa atual e retorna ao estado inicial"
                 >
                   <Text style={styles.resetTexto}>Reiniciar</Text>
                 </TouchableOpacity>
@@ -764,23 +574,19 @@ const styles = StyleSheet.create({
   tituloHeader: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#1B5E20',
+    color: '#2E7D32',
     textAlign: 'center',
   },
   botaoSair: {
-    minHeight: 44,
-    minWidth: 56,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 8,
     backgroundColor: '#E2E8F0',
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   textoSair: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1E293B',
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
   },
   loadingContainer: {
     flex: 1,
@@ -814,10 +620,6 @@ const styles = StyleSheet.create({
   statusCardAtivo: {
     backgroundColor: '#EFF6FF',
     borderColor: '#93C5FD',
-  },
-  statusCardAutenticando: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#FCD34D',
   },
   statusCardLiberado: {
     backgroundColor: '#F0FDF4',
@@ -869,18 +671,18 @@ const styles = StyleSheet.create({
     color: '#B91C1C',
   },
   textoAlerta: {
-    color: '#92400E',
+    color: '#B45309',
   },
   motivoTexto: {
     fontSize: 12,
-    color: '#991B1B',
+    color: '#DC2626',
     fontWeight: '600',
     marginTop: 6,
     textAlign: 'center',
   },
   horarioTexto: {
-    fontSize: 12,
-    color: '#475569',
+    fontSize: 11,
+    color: '#64748B',
     marginTop: 4,
   },
 
@@ -903,9 +705,6 @@ const styles = StyleSheet.create({
   botaoAtivo: {
     backgroundColor: '#2563EB',
   },
-  botaoAutenticando: {
-    backgroundColor: '#B45309',
-  },
   botaoEnviando: {
     backgroundColor: '#1D4ED8',
   },
@@ -921,28 +720,24 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   botaoManual: {
-    minHeight: 44,
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 10,
     backgroundColor: '#E2E8F0',
     alignItems: 'center',
-    justifyContent: 'center',
   },
   botaoManualTexto: {
-    color: '#1E293B',
+    color: '#334155',
     fontSize: 12,
     fontWeight: '600',
     textAlign: 'center',
   },
   botaoReset: {
-    minHeight: 44,
-    paddingVertical: 10,
+    paddingVertical: 8,
     alignItems: 'center',
-    justifyContent: 'center',
   },
   resetTexto: {
-    color: '#475569',
+    color: '#64748B',
     fontSize: 14,
     fontWeight: '600',
   },
